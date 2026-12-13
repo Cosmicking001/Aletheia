@@ -1,0 +1,11 @@
+{
+  "VoilaConfiguration": {
+    "theme": "dark",
+    "show_tracebacks": false,
+    "preheat_kernel": true
+  },
+  "VoilaKernelManager": {
+    "kernel_pools_config": {"default": {"pool_size": 1}}
+  },
+  "MappingKernelManager": {"cull_idle_timeout": 3600, "cull_interval": 300, "cull_connected": false}
+}

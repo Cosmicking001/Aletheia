@@ -1,0 +1,499 @@
+"""
+aletheia_index: plate solving on this computer with the real astrometry.net engine (Session 23e).
+
+Why: the home-made quick solve kept failing on small, tightly cropped fields (StDr 166: about 10 x 7 arcmin
+at about 0.5 arcsec per pixel), and the astrometry.net website can wait in its queue for many minutes.
+Here the same engine runs inside Colab (the "astrometry" Python package), with its ready-made star index
+files downloaded once into My Drive > Aletheia > index and reused for every later image.
+
+Index files used (made by the astrometry.net team from Gaia, 2MASS and Tycho-2):
+  wide fields (over ~35')     4100 series (whole sky, Tycho-2), 4200 scale 7, 5200 scales 5, 6   about 130 MB
+  medium fields (15 to 60')   5200 scales 3 and 4 for the sky tile around your position          about 76 MB
+  small fields (9 to 25')     5200 scale 2                                                      about 101 MB
+  very small (5 to 14')       5200 scale 1                                                      about 198 MB
+The sky is cut into 48 tiles; only the tile(s) around your rough position are downloaded, so a new part of
+the sky costs a new download, but the same part of the sky (or a wide field) is instant the next time.
+A stage is only downloaded when the stages before it did not solve the image.
+"""
+import math
+import time
+from pathlib import Path
+
+import numpy as np
+
+URLS = {
+    "4100": "http://data.astrometry.net/4100/index-41{s:02d}.fits",
+    "4200": "http://data.astrometry.net/4200/index-42{s:02d}-{hp:02d}.fits",
+    "5200": "https://portal.nersc.gov/project/cosmo/temp/dstn/index-5200/LITE/index-52{s:02d}-{hp:02d}.fits",
+}
+NSIDE = {"4100": 0, "4200": 1, "5200": 2}       # 0 = one file for the whole sky; 1 = 12 tiles; 2 = 48 tiles
+SIZE_MB = {("4100", 8): 95, ("4100", 9): 50, ("4100", 10): 25, ("4100", 11): 10, ("4100", 12): 5.3, ("4100", 13): 2.7,
+           ("4100", 14): 1.4, ("4100", 15): 0.7, ("4100", 16): 0.4, ("4100", 17): 0.2, ("4100", 18): 0.2,
+           ("4100", 19): 0.1, ("4200", 7): 13.8, ("5200", 6): 6.4, ("5200", 5): 12.8, ("5200", 4): 25.4,
+           ("5200", 3): 51.0, ("5200", 2): 101.2, ("5200", 1): 197.7}
+# (name, files, smallest and largest field width in arcmin the stage is meant for, tile sampling radius deg)
+# (index scale s suits images about 6 * sqrt(2)**s arcmin across: s 1 about 8', s 2 about 12', s 4 about 24',
+#  s 6 about 1 degree, s 9 about 3 degrees)
+STAGES = (
+    ("wide fields", [("4100", s) for s in range(9, 20)] + [("4200", 7), ("5200", 6), ("5200", 5)], 35, 1e9, 2.0),
+    ("medium fields", [("5200", 4), ("5200", 3)], 15, 60, 0.6),
+    ("small fields", [("5200", 2)], 9, 25, 0.4),
+    ("very small fields", [("5200", 1)], 5, 14, 0.3),
+)
+MAX_SCALE = 40.0          # arcsec per pixel: wider than any camera and telescope or camera lens Aletheia expects
+STARS = 150               # brightest image stars given to the engine (more only slows the search)
+SOLVE_LIMIT_S = 60        # one engine run (it normally takes a second or two with a rough position)
+DOWNLOAD_TIMEOUT_S = 60   # no data for this long: the download is abandoned
+
+
+TICK = None   # Session 27c: set by the screen; called often during long waits (Stop button, screen updates)
+
+
+def tick():
+    if TICK is not None:
+        TICK()
+
+
+# ------------------------------------------------------------------------------------------- sky tiles
+def healpix(ra_deg, dec_deg, nside):
+    """The tile number used in the index file names (astrometry.net's own healpix layout, util/healpix.c)."""
+    ra, dec = math.radians(ra_deg), math.radians(dec_deg)
+    vx, vy, vz = math.cos(dec) * math.cos(ra), math.cos(dec) * math.sin(ra), math.sin(dec)
+    twothirds, halfpi = 2.0 / 3.0, 0.5 * math.pi
+    phi = math.atan2(vy, vx)
+    if phi < 0.0:
+        phi += 2.0 * math.pi
+    phi_t = math.fmod(phi, halfpi)
+    offset = int(round((phi - phi_t) / halfpi)) % 4
+    if vz >= twothirds or vz <= -twothirds:
+        north = vz >= twothirds
+        zf = 1.0 if north else -1.0
+        root = (1.0 - vz * zf) * 3.0 * (nside * (2.0 * phi_t - math.pi) / math.pi) ** 2
+        kx = math.sqrt(root) if root > 0 else 0.0
+        root = (1.0 - vz * zf) * 3.0 * (nside * 2.0 * phi_t / math.pi) ** 2
+        ky = math.sqrt(root) if root > 0 else 0.0
+        xx, yy = (nside - kx, nside - ky) if north else (ky, kx)
+        x, y = min(nside - 1, int(math.floor(xx))), min(nside - 1, int(math.floor(yy)))
+        base = offset if north else 8 + offset
+    else:
+        zunits = (vz + twothirds) / (4.0 / 3.0)
+        phiunits = phi_t / halfpi
+        xx, yy = (zunits + phiunits) * nside, (zunits - phiunits + 1.0) * nside
+        if xx >= nside:
+            xx -= nside
+            if yy >= nside:
+                yy -= nside
+                base = offset
+            else:
+                base = ((offset + 1) % 4) + 4
+        else:
+            if yy >= nside:
+                yy -= nside
+                base = offset + 4
+            else:
+                base = 8 + offset
+        x = max(0, min(nside - 1, int(math.floor(xx))))
+        y = max(0, min(nside - 1, int(math.floor(yy))))
+    return base * nside * nside + x * nside + y
+
+
+def tiles_near(ra_deg, dec_deg, radius_deg, nside):
+    """Tiles touching a circle around the position (the centre plus 16 points on two rings)."""
+    out = {healpix(ra_deg, dec_deg, nside)}
+    for r in (0.5 * radius_deg, radius_deg):
+        for k in range(8):
+            a = math.radians(45.0 * k)
+            dec = max(-89.999, min(89.999, dec_deg + r * math.cos(a)))
+            ra = (ra_deg + r * math.sin(a) / max(0.01, math.cos(math.radians(dec)))) % 360.0
+            out.add(healpix(ra, dec, nside))
+    return sorted(out)
+
+
+def file_names(stage, ra_deg, dec_deg):
+    """[(url, file name, approximate MB)] for one stage."""
+    _, files, _, _, rad = stage
+    out = []
+    for series, s in files:
+        if NSIDE[series] == 0:
+            url = URLS[series].format(s=s)
+            out.append((url, url.rsplit("/", 1)[1], SIZE_MB.get((series, s), 10)))
+        else:
+            for hp in tiles_near(ra_deg, dec_deg, rad, NSIDE[series]):
+                url = URLS[series].format(s=s, hp=hp)
+                out.append((url, url.rsplit("/", 1)[1], SIZE_MB.get((series, s), 50)))
+    return out
+
+
+# ------------------------------------------------------------------------------------------- downloads
+STALL_S = 45   # Session 27d: a copy or download where nothing moves for this long is given up
+
+
+def _background(work, what, progress=None, label="", stall_s=None):
+    """Session 27d: runs work(box) in a helper thread and waits for it here, calling tick() every 0.3 s,
+    so the Stop button always works and a stalled Google Drive read or network download can never freeze
+    the screen. work() sets box["moved"] = time.time() whenever bytes move and box["got"] = bytes so far;
+    after stall_s seconds without movement the work is abandoned (IOError). An abandoned helper is told
+    to stop (box["abandon"]) and only ever writes to its own temporary file."""
+    import threading
+    stall_s = STALL_S if stall_s is None else stall_s
+    box = dict(done=False, err=None, res=None, moved=time.time(), got=0, abandon=False)
+
+    def run():
+        try:
+            box["res"] = work(box)
+        except BaseException as exc:   # noqa: BLE001 (handed back to the waiting side)
+            box["err"] = exc
+        finally:
+            box["done"] = True
+
+    th = threading.Thread(target=run, daemon=True)
+    t0, last = time.time(), time.time()
+    th.start()
+    try:
+        while not box["done"]:
+            th.join(0.3)
+            tick()
+            if box["done"]:
+                break
+            if time.time() - box["moved"] > stall_s:
+                raise IOError(f"{what}: nothing arrived for {stall_s} s (Google Drive or the network stalled)")
+            if progress is not None and time.time() - last > 2:
+                last = time.time()
+                total = box.get("total") or 0
+                pct = f" {100 * box['got'] / total:.0f}%" if total else ""
+                progress(f"{label}{what}:{pct} ({box['got'] / 1e6:.0f} MB, {time.time() - t0:.0f} s)")
+    except BaseException:
+        box["abandon"] = True
+        raise
+    if box["err"] is not None:
+        raise box["err"]
+    return box["res"]
+
+
+def _part_name(dest):
+    import os
+    return dest.with_name(f"{dest.name}.{os.getpid()}_{time.time_ns()}.part")
+
+
+def looks_whole(path):
+    """A star index is a FITS file: its size is a whole number of 2880-byte blocks and it starts with
+    SIMPLE. A file cut short by an interrupted copy fails this test (and is fetched again)."""
+    try:
+        size = Path(path).stat().st_size
+        if size == 0 or size % 2880:
+            return False
+        with open(path, "rb") as fh:
+            return fh.read(6) == b"SIMPLE"
+    except OSError:
+        return False
+
+
+def copy_file(src, dest, progress=None, label="", what=None):
+    """Copies src to dest through a temporary file, in a helper thread (see _background); dest only
+    appears when the copy is complete and has the source's exact size."""
+    src, dest = Path(src), Path(dest)
+    part = _part_name(dest)
+
+    def work(box):
+        box["total"] = src.stat().st_size
+        box["moved"] = time.time()
+        with open(src, "rb") as a, open(part, "wb") as b:
+            while True:
+                if box["abandon"]:
+                    raise IOError("abandoned")
+                chunk = a.read(4 << 20)
+                if not chunk:
+                    break
+                b.write(chunk)
+                box["got"] += len(chunk)
+                box["moved"] = time.time()
+        if box["got"] != box["total"]:
+            raise IOError(f"{src.name}: copy incomplete")
+        return box["got"]
+
+    try:
+        _background(work, what or f"copying {src.name}", progress, label)
+        part.replace(dest)
+    finally:
+        try:
+            part.unlink()
+        except OSError:
+            pass
+    return dest
+
+
+def download(url, dest, progress=print, label="", http=None):
+    """Downloads to dest through a temporary file (so a broken download is never mistaken for a good one),
+    in a helper thread: Stop works at once and a stalled connection is given up after STALL_S seconds."""
+    import requests
+    http = http or requests
+    dest = Path(dest)
+    part = _part_name(dest)
+
+    def work(box):
+        with http.get(url, stream=True, timeout=DOWNLOAD_TIMEOUT_S) as r:
+            r.raise_for_status()
+            box["total"] = int(r.headers.get("content-length") or 0)
+            box["moved"] = time.time()
+            with open(part, "wb") as fh:
+                for chunk in r.iter_content(chunk_size=1 << 20):
+                    if box["abandon"]:
+                        raise IOError("abandoned")
+                    fh.write(chunk)
+                    box["got"] += len(chunk)
+                    box["moved"] = time.time()
+        if box["total"] and part.stat().st_size != box["total"]:
+            raise IOError(f"{dest.name} arrived incomplete")
+        return True
+
+    try:
+        _background(work, f"downloading star index {dest.name}", progress, label)
+        part.replace(dest)
+    finally:
+        try:
+            part.unlink()
+        except OSError:
+            pass
+    return dest
+
+
+def _drive_has(path):
+    """Checks for a file in Google Drive without risking a freeze (a stalled Drive answers nothing)."""
+    try:
+        return bool(_background(lambda box: Path(path).exists() and Path(path).stat().st_size > 0,
+                                "checking your Drive", stall_s=20))
+    except IOError:
+        return False
+
+
+def ensure(stage, ra_deg, dec_deg, folders, progress=print, label="", fetch=None):
+    """Makes sure the stage's files are on the fast local disk; returns their paths.
+    folders: (local folder, Drive folder or None). A file found in Drive is copied to the local disk
+    (seconds); a new download is also copied to Drive so it is never downloaded again.
+    Session 27d: every copy and download can be stopped and gives up when it stalls; a file cut short
+    (on the local disk or in Drive) is noticed and fetched again from the web."""
+    local, drive = Path(folders[0]), (Path(folders[1]) if folders[1] else None)
+    local.mkdir(parents=True, exist_ok=True)
+    if drive is not None:
+        try:
+            _background(lambda box: drive.mkdir(parents=True, exist_ok=True), "opening your Drive", stall_s=20)
+        except IOError:
+            progress(f"{label}your Google Drive is not answering; the star index files will come from the web")
+            drive = None
+    fetch = fetch or download
+    paths = []
+    for url, name, mb in file_names(stage, ra_deg, dec_deg):
+        dest = local / name
+        if dest.exists() and not looks_whole(dest):
+            dest.unlink()       # cut short earlier: fetch it again
+        if not dest.exists():
+            got = False
+            if drive is not None and _drive_has(drive / name):
+                progress(f"{label}copying star index {name} from your Drive...")
+                try:
+                    copy_file(drive / name, dest, progress, label, f"copying star index {name} from your Drive")
+                    got = looks_whole(dest)
+                    if not got:
+                        dest.unlink()
+                        progress(f"{label}the copy of {name} in your Drive is incomplete; downloading it again...")
+                except IOError as exc:
+                    progress(f"{label}{' '.join(str(exc).split())[:90]}; downloading {name} from the web instead...")
+                    drive = None    # Drive is stalling: do not wait on it again in this solve
+            if not got:
+                progress(f"{label}downloading star index {name} (about {mb:.0f} MB, once only)...")
+                fetch(url, dest, progress, label)
+                if drive is not None:
+                    try:      # the Drive copy also goes through a temporary name, so it is never left half-written
+                        copy_file(dest, drive / name, None, label, f"saving {name} to your Drive")
+                    except Exception:
+                        pass        # Drive full, stalled or not mounted: it will simply be downloaded again next time
+        paths.append(dest)
+    return paths
+
+
+# ------------------------------------------------------------------------------------------- solving
+def _engine():
+    try:
+        import astrometry   # noqa: F401
+        return astrometry
+    except ImportError:
+        import subprocess
+        import sys
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "astrometry"])
+        import astrometry
+        return astrometry
+
+
+def _engine_job(job):
+    """The engine itself (runs in a separate process, so a search that takes too long can be stopped)."""
+    astrometry = _engine()
+    with astrometry.Solver([Path(p) for p in job["paths"]]) as solver:
+        sol = solver.solve(
+            stars=job["stars"],
+            size_hint=astrometry.SizeHint(lower_arcsec_per_pixel=job["lo"], upper_arcsec_per_pixel=job["hi"]),
+            position_hint=(astrometry.PositionHint(ra_deg=job["ra"], dec_deg=job["dec"], radius_deg=job["rad"])
+                           if job["rad"] > 0 else None),
+            solution_parameters=astrometry.SolutionParameters(
+                sip_order=1, logodds_callback=lambda logodds: astrometry.Action.STOP))
+    if not sol.has_match():
+        return {}
+    m = sol.best_match()
+    return dict(fields={k: [v[0], v[1]] for k, v in m.wcs_fields.items()}, logodds=float(m.logodds),
+                matched=len(m.stars))
+
+
+def run_engine(xy, paths, ra_deg, dec_deg, hint_radius_deg, scale_range=(0.1, MAX_SCALE), limit_s=SOLVE_LIMIT_S,
+               nstars=STARS):
+    """Runs astrometry.net on the nstars brightest star positions xy (pixels, 0-based, brightest first).
+    Returns (astropy WCS for 0-based pixels, logodds, number of matched stars) or None; TimeoutError when the
+    search takes longer than limit_s (the search is then really stopped, not left running).
+    The fit is a plain refined tangent-plane solution (sip_order 1): in tests, distortion terms fitted to the
+    10 to 60 matched stars bent the picture's edges by up to 20 arcsec instead of correcting them.
+    The WCS is in the FITS convention (pixels counted from 1, as the engine was given them), which is what
+    astropy expects in a header: astropy's all_pix2world(x, y, 0) adds the 1 itself."""
+    import json
+    import subprocess
+    import sys
+    import tempfile
+    from astropy.io import fits
+    from astropy.wcs import WCS
+    _engine()   # installs the engine the first time
+    job = dict(stars=[[float(x) + 1.0, float(y) + 1.0] for x, y in np.asarray(xy, float)[:nstars]],
+               paths=[str(Path(p).resolve()) for p in paths], ra=float(ra_deg or 0.0) % 360.0, dec=float(dec_deg or 0.0),
+               rad=float(hint_radius_deg), lo=float(scale_range[0]), hi=float(scale_range[1]))
+    with tempfile.TemporaryDirectory() as td:
+        inp, out = Path(td) / "job.json", Path(td) / "result.json"
+        inp.write_text(json.dumps(job))
+        # Session 27c: polled every half second, so a Stop press ends the search at once
+        # (messages go to a file: a pipe that is not read while polling could fill and stall the engine)
+        errf = open(Path(td) / "err.txt", "w")
+        proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), str(inp), str(out)],
+                                stdout=subprocess.DEVNULL, stderr=errf, text=True)
+        t_run = time.time()
+        try:
+            while proc.poll() is None:
+                if time.time() - t_run > limit_s:
+                    raise TimeoutError(f"no match within {limit_s:.0f} s")
+                tick()
+                time.sleep(0.5)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                try:
+                    proc.wait(timeout=10)
+                except Exception:
+                    pass        # Session 27e: never wait on a process that does not go away
+            errf.close()
+        err = (Path(td) / "err.txt").read_text(errors="replace")
+        if not out.exists():
+            raise RuntimeError("the engine stopped: " + " ".join((err or "").split())[-160:])
+        res = json.loads(out.read_text())
+    if not res:
+        return None
+    hdr = fits.Header()
+    for k, (v, c) in res["fields"].items():
+        hdr[k] = (v, c)
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        w = WCS(hdr, naxis=2)
+    return w, res["logodds"], res["matched"]
+
+
+def order_stages(field_arcmin=None):
+    """Stages to try: all of them in order, or (field size known) the ones meant for that size first."""
+    if not field_arcmin:
+        return list(STAGES)
+    fit = [s for s in STAGES if s[2] <= field_arcmin <= s[3]]
+    return fit + [s for s in STAGES if s not in fit]
+
+
+# two passes: first every stage with the 50 brightest stars (a correct match is found in about a second, a
+# hopeless search gives up quickly), then the downloaded stages again with 150 stars (crowded wide fields
+# whose brightest stars are flattened in a JPG need more of them)
+PASSES = ((50, 30), (150, 60))       # (stars, seconds per engine run)
+
+
+def solve(xy, shape, ra_deg, dec_deg, folders, progress=print, field_arcmin=None, hint_radius_deg=None,
+          fetch=None, limit_total_s=420):
+    """Tries the stages one by one until the image solves. Returns dict(wcs, logodds, matched, stage) or
+    raises RuntimeError saying what was tried (with .engine_ran True when the engine really searched)."""
+    if len(xy) < 8:
+        raise RuntimeError(f"only {len(xy)} stars found in the image; the engine needs at least 8")
+    t0 = time.time()
+    tried, last_err, ready, ran = [], "", {}, False
+    stages = order_stages(field_arcmin)
+    longest = float(max(shape))
+    for p, (nstars, lim) in enumerate(PASSES, 1):
+        for n, stage in enumerate(stages, 1):
+            if time.time() - t0 > limit_total_s:
+                break
+            label = f"local solve ({stage[0]}, step {n} of {len(stages)}" + (", second try" if p > 1 else "") + "): "
+            if stage[0] not in ready:
+                if p > 1:
+                    continue
+                try:
+                    ready[stage[0]] = ensure(stage, ra_deg, dec_deg, folders, progress, label, fetch)
+                except Exception as exc:
+                    last_err = f"download failed: {' '.join(str(exc).split())[:80]}"
+                    progress(label + last_err)
+                    tried.append(stage[0] + " (download failed)")
+                    continue
+            paths = ready[stage[0]]
+            progress(label + f"matching the {min(nstars, len(xy))} brightest stars against {len(paths)} index "
+                             f"files (at most {lim} s)...")
+            rad = hint_radius_deg if hint_radius_deg else (5.0 if stage[0] == "wide fields" else 2.0)
+            # each stage only looks for pixel scales that give a field of the size it is meant for
+            lo = 0.6 * stage[2] * 60.0 / longest
+            hi = min(MAX_SCALE, 1.6 * stage[3] * 60.0 / longest)
+            try:
+                res = run_engine(xy, paths, ra_deg, dec_deg, rad, (lo, hi), lim, nstars)
+                ran = True
+            except TimeoutError as exc:
+                ran, last_err = True, str(exc)
+                tried.append(stage[0] + f" ({lim} s)")
+                continue
+            except Exception as exc:
+                last_err = " ".join(str(exc).split())[:80]
+                tried.append(stage[0] + " (error)")
+                continue
+            tried.append(stage[0])
+            if res is not None:
+                w, lo_, nm = res
+                return dict(wcs=w, logodds=lo_, matched=nm, stage=stage[0], seconds=round(time.time() - t0, 1))
+    exc = RuntimeError("no match in the local astrometry.net solve (tried " + ", ".join(tried) + ")"
+                       + (f"; {last_err}" if last_err else ""))
+    exc.engine_ran = ran
+    raise exc
+
+
+BLIND = ("whole-sky wide fields", [("4100", s) for s in range(8, 20)], 40, 1e9, 0.0)
+
+
+def solve_blind(xy, shape, folders, progress=print, fetch=None):
+    """Session 24: no rough position at all. Only wide fields (over about 40 arcmin) can be found this way,
+    with the whole-sky Tycho-2 index files (about 230 MB, downloaded once). A small field needs a rough
+    position: whole-sky index files for small fields would be tens of gigabytes."""
+    if len(xy) < 8:
+        raise RuntimeError(f"only {len(xy)} stars found in the image; the engine needs at least 8")
+    label = "blind solve (no position given, wide fields only): "
+    paths = ensure(BLIND, 0.0, 0.0, folders, progress, label, fetch)
+    longest = float(max(shape))
+    lo, hi = 0.6 * BLIND[2] * 60.0 / longest, MAX_SCALE
+    for nstars, lim in ((40, 45), (80, 60)):
+        progress(label + f"matching the {min(nstars, len(xy))} brightest stars against the whole sky (at most {lim} s)...")
+        try:
+            res = run_engine(xy, paths, None, None, -1.0, (lo, hi), lim, nstars)
+        except TimeoutError:
+            continue
+        if res is not None:
+            w, lo_, nm = res
+            return dict(wcs=w, logodds=lo_, matched=nm, stage=BLIND[0])
+    raise RuntimeError("no match on the whole sky (a blind solve only works for fields wider than about 40')")
+
+
+if __name__ == "__main__":   # the engine's own process (see run_engine)
+    import json
+    import sys
+    _job = json.loads(Path(sys.argv[1]).read_text())
+    Path(sys.argv[2]).write_text(json.dumps(_engine_job(_job)))
