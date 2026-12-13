@@ -77,6 +77,20 @@ $VENV/bin/pip install -q --upgrade pip wheel
 $VENV/bin/pip install -q -r $APP/requirements.txt
 $VENV/bin/pip install -q astrometry || echo "(the local plate-solving engine could not be built: Aletheia will use nova.astrometry.net instead)"
 
+say "4b/8 ASTAP, the offline plate solver (needs no position; about 900 MB once)"
+if [ "$SKIP_SYSTEM" != 1 ]; then
+  apt-get install -y -q astap-cli || echo "(ASTAP could not be installed from Ubuntu: Aletheia works without it)"
+  if ! ls /opt/astap/d50_* >/dev/null 2>&1 && ! ls /opt/astap/d80_* >/dev/null 2>&1; then
+    DB=$(mktemp -d)
+    if curl -fL --retry 3 -o "$DB/d50.deb" "https://sourceforge.net/projects/astap-program/files/star_databases/d50_star_database.deb/download"; then
+      dpkg -i "$DB/d50.deb" || echo "(the ASTAP star database did not install: Aletheia works without it)"
+    else
+      echo "(the ASTAP star database could not be downloaded: Aletheia works without it; run sudo aletheia-update later)"
+    fi
+    rm -f "$DB/d50.deb"
+  fi
+fi
+
 say "5/8 Logins and your astrometry.net key"
 CREDS=$ROOT/logins.caddy
 if [ "$LOCAL" = 1 ]; then

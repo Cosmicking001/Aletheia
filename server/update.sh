@@ -18,5 +18,14 @@ fi
 rm -rf $APP.old && mv $APP $APP.old && mv $APP.new $APP
 chown -R aletheia:aletheia $APP
 cp $APP/update.sh /usr/local/bin/aletheia-update && chmod 755 /usr/local/bin/aletheia-update
+if ! command -v astap_cli >/dev/null; then apt-get install -y -q astap-cli || true; fi
+if ! ls /opt/astap/d50_* >/dev/null 2>&1 && ! ls /opt/astap/d80_* >/dev/null 2>&1; then
+  echo "downloading the ASTAP star database (about 900 MB, once)..."
+  DB=$(mktemp -d)
+  if curl -fL --retry 3 -o "$DB/d50.deb" "https://sourceforge.net/projects/astap-program/files/star_databases/d50_star_database.deb/download"; then
+    dpkg -i "$DB/d50.deb" || true
+  fi
+  rm -f "$DB/d50.deb"
+fi
 systemctl restart aletheia.service
 echo "updated; the page restarts in a few seconds (the previous version is kept in $APP.old)"

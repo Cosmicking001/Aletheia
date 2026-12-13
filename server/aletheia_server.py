@@ -104,7 +104,13 @@ def _app_class():
             engine = importlib.util.find_spec("astrometry") is not None
             # the third light means "your files are kept": on the server they always are
             html = app.services_html(self.base, key, engine, True, lib.has("known") and lib.has("simbad_pn"))
-            return html.replace("DRIVE", "STORAGE")
+            try:   # Session 31b: ASTAP, the offline solver that needs no position
+                import aletheia_astap as astp
+                ok = astp.available()
+            except Exception:
+                ok = False
+            astap_dot = (f"<span><span style='color:{'#8CC084' if ok else '#5A6066'}'>●</span> ASTAP</span>")
+            return html.replace("DRIVE", "STORAGE").replace("</div>", astap_dot + "</div>", 1)
     return ServerApp
 
 

@@ -582,6 +582,21 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
                 engine_ran = bool(getattr(exc, "engine_ran", False))
                 quick_note = " ".join(str(exc).split())[:160]
                 progress(f"local solve did not work ({quick_note})")
+        # Session 31b: ASTAP on this computer, when installed: solves with or without a position, offline, so
+        # astrometry.net (a website that can be down) is only the last resort.
+        if w is None:
+            try:
+                import aletheia_astap as astp
+                if astp.available():
+                    res = astp.solve(disp, scale_guess, centre_guess, progress)
+                    w, k = res["wcs"], 1
+                    method = f"ASTAP on this computer ({res['database'].upper()} star database, {res['seconds']:.0f} s)"
+            except StopRequested:
+                raise
+            except Exception as exc:
+                note = " ".join(str(exc).split())[:120]
+                quick_note = (quick_note + "; " if quick_note else "") + f"ASTAP: {note}"
+                progress(f"ASTAP did not solve it ({note})")
         # Session 27f: no position anywhere. The local blind solve only works for fields over about 40', so it
         # is tried only when a remembered pixel scale shows the field is that wide; every other image goes
         # straight to astrometry.net, which solves any field with no position at all.
