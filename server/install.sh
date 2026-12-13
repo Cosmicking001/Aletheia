@@ -17,6 +17,10 @@ DATA=$ROOT/data
 VENV=$ROOT/venv
 PORT=8866
 SKIP_SYSTEM="${ALETHEIA_SKIP_SYSTEM:-0}"   # 1 = do not touch apt, firewall or services (used for testing)
+# Local mode: your own Windows PC (WSL Ubuntu) or any computer at home. No Caddy, no logins, no firewall:
+# the page is only on this computer (http://localhost:8866); Tailscale can share it privately with one partner.
+LOCAL="${ALETHEIA_LOCAL:-0}"
+if grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then LOCAL=1; fi
 
 say()  { printf '\n\033[1;33m== %s\033[0m\n' "$*"; }
 fail() { printf '\n\033[1;31mPROBLEM: %s\033[0m\n' "$*"; exit 1; }
@@ -29,9 +33,12 @@ say "1/8 System packages (a few minutes the first time)"
 if [ "$SKIP_SYSTEM" != 1 ]; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
-  apt-get install -y -q python3 python3-venv python3-dev build-essential curl ca-certificates gnupg \
-       debian-keyring debian-archive-keyring apt-transport-https iptables-persistent netfilter-persistent
-  if ! command -v caddy >/dev/null; then
+  apt-get install -y -q python3 python3-venv python3-dev build-essential curl ca-certificates gnupg
+  if [ "$LOCAL" != 1 ]; then
+    apt-get install -y -q debian-keyring debian-archive-keyring apt-transport-https \
+       iptables-persistent netfilter-persistent
+  fi
+  if [ "$LOCAL" != 1 ] && ! command -v caddy >/dev/null; then
     if curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg \
        && curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list; then
       apt-get update -q || true
@@ -41,7 +48,11 @@ if [ "$SKIP_SYSTEM" != 1 ]; then
     apt-get install -y -q caddy
   fi
 fi
-command -v caddy >/dev/null || fail "Caddy (the https and password part) did not install"
+if [ "$LOCAL" = 1 ]; then
+  echo "local mode (this computer only): no web server, logins or firewall changes needed"
+else
+  command -v caddy >/dev/null || fail "Caddy (the https and password part) did not install"
+fi
 
 say "2/8 The aletheia user and folders"
 id aletheia >/dev/null 2>&1 || useradd --system --home-dir $ROOT --shell /usr/sbin/nologin aletheia
@@ -68,7 +79,9 @@ $VENV/bin/pip install -q astrometry || echo "(the local plate-solving engine cou
 
 say "5/8 Logins and your astrometry.net key"
 CREDS=$ROOT/logins.caddy
-if [ -n "${ALETHEIA_LOGINS:-}" ]; then      # non-interactive: name:password,name:password (testing)
+if [ "$LOCAL" = 1 ]; then
+  echo "local mode: no logins (only this computer, and devices you share it with through Tailscale)"
+elif [ -n "${ALETHEIA_LOGINS:-}" ]; then      # non-interactive: name:password,name:password (testing)
   : > "$CREDS.new"
   IFS=',' read -ra PAIRS <<< "$ALETHEIA_LOGINS"
   for pr in "${PAIRS[@]}"; do
@@ -102,8 +115,10 @@ elif [ ! -s "$ENV" ] || [ "$(ask 'Replace the saved astrometry.net key? [y/N] ')
 fi
 [ -f "$ENV" ] && chmod 600 "$ENV"
 chown -R aletheia:aletheia $ROOT
-chown root:caddy "$CREDS" 2>/dev/null || chown root:root "$CREDS"
-chmod 640 "$CREDS"
+if [ -f "$CREDS" ]; then
+  chown root:caddy "$CREDS" 2>/dev/null || chown root:root "$CREDS"
+  chmod 640 "$CREDS"
+fi
 
 say "6/8 Checking that the Aletheia screen builds"
 sudo -u aletheia env ALETHEIA_HOME=$DATA MPLBACKEND=Agg HOME=$ROOT PYTHONPATH=$APP \
@@ -153,6 +168,35 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
+if [ "$LOCAL" = 1 ]; then
+  if [ "$(ps -p 1 -o comm= 2>/dev/null)" != "systemd" ]; then
+    printf '[boot]\nsystemd=true\n' >> /etc/wsl.conf
+    fail "Ubuntu was started without its service manager (systemd). It is now switched on. In Windows PowerShell type:  wsl --shutdown   then open Ubuntu again and run the same install command once more (it is quick the second time)."
+  fi
+  systemctl daemon-reload
+  systemctl enable --now aletheia.service
+  systemctl enable --now aletheia-maintain.timer
+  systemctl start --no-block aletheia-maintain.service
+  for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:$PORT/ && break; sleep 2; done
+  curl -fsS -o /dev/null http://127.0.0.1:$PORT/ || fail "the page did not start: run  sudo journalctl -u aletheia -n 50  and send Claude the lines"
+  cat <<EOF
+
+=====================================================================
+  ALETHEIA IS INSTALLED ON THIS COMPUTER
+
+  Open in your browser:  http://localhost:$PORT
+
+  Keep this Ubuntu window open while you use Aletheia (Windows stops
+  Ubuntu when its last window closes).
+
+  Running now in the background, about 30 to 60 minutes: the
+  planetarynebulae.net copy, the sky library and the health check.
+
+  Later updates:  sudo aletheia-update
+=====================================================================
+EOF
+  exit 0
+fi
 IP=$(curl -fsS --max-time 10 https://api.ipify.org || curl -fsS --max-time 10 https://ifconfig.me || true)
 [[ "$IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "could not find this server's public IP address"
 HOST="${ALETHEIA_HOST:-${IP//./-}.sslip.io}"
