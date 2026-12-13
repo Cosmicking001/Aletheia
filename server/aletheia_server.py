@@ -110,7 +110,13 @@ def _app_class():
             except Exception:
                 ok = False
             astap_dot = (f"<span><span style='color:{'#8CC084' if ok else '#5A6066'}'>●</span> ASTAP</span>")
-            return html.replace("DRIVE", "STORAGE").replace("</div>", astap_dot + "</div>", 1)
+            try:   # Session 31c: which catalogue site is in use
+                import aletheia_mirrors as mr
+                col, lab = mr.light()
+                cds_dot = f"<span title='{mr.summary()}'><span style='color:{col}'>●</span> {lab}</span>"
+            except Exception:
+                cds_dot = ""
+            return html.replace("DRIVE", "STORAGE").replace("</div>", astap_dot + cds_dot + "</div>", 1)
     return ServerApp
 
 
@@ -223,6 +229,11 @@ def start(base=BASE, show=True, **app_kwargs):
     import aletheia_library as lib
     import aletheia_scorecard as sc
     hl.set_base(base)
+    try:   # Session 31c: SIMBAD / VizieR mirrors when Strasbourg is down (checked in the background)
+        import aletheia_mirrors as mr
+        mr.install(base)
+    except Exception as exc:
+        hl.log_problem("server: mirrors", exc)
     try:
         lib.use(base / "library" / lib.DB_NAME)
     except Exception as exc:
@@ -274,6 +285,13 @@ def maintain(base=BASE, library=True, library_minutes=60, progress=print):
     def say(t):
         progress(t)
         lines.append(t)
+    try:   # Session 31c: use a mirror for the downloads below if Strasbourg is down
+        import aletheia_mirrors as mr
+        mr.install(base, wait=True)
+        say(f"Catalogue sites: {mr.summary()}")
+        say("")
+    except Exception as exc:
+        say(f"Catalogue sites could not be checked ({type(exc).__name__})")
     say("## 1. planetarynebulae.net copy")
     try:
         import aletheia_crossmatch as xm

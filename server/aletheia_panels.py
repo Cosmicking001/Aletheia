@@ -20,6 +20,17 @@ from astropy.wcs import WCS
 
 MOCSERVER = "https://alasky.cds.unistra.fr/MocServer/query"
 
+
+def _mocserver():
+    """Session 31c: the second Strasbourg machine when the first does not answer (aletheia_mirrors)."""
+    try:
+        import aletheia_mirrors as mr
+        if "alaskybis" in mr.STATE.get("hips2fits", ""):
+            return MOCSERVER.replace("alasky.", "alaskybis.")
+    except Exception:
+        pass
+    return MOCSERVER
+
 # key: (label, group, kind, [known IDs in order], MocServer pattern, [preferred substrings], credit)
 REGISTRY = [
     ("dss2_red", "DSS2 red", "Optical", "grey", ["CDS/P/DSS2/red"], "*DSS2*", ["red"], "DSS2 (STScI)"),
@@ -59,7 +70,7 @@ def _moc_ids(pattern, cache):
         return cache[pattern]
     import requests
     try:
-        r = requests.get(MOCSERVER, params={"ID": pattern, "get": "id", "fmt": "json"}, timeout=60)
+        r = requests.get(_mocserver(), params={"ID": pattern, "get": "id", "fmt": "json"}, timeout=60)
         r.raise_for_status()
         ids = [i for i in r.json() if isinstance(i, str)]
     except Exception:
@@ -640,7 +651,7 @@ def covering_ids(coord, radius_deg, lister=None):
         return lister(coord, radius_deg)
     import requests
     try:
-        r = requests.get(MOCSERVER, params={"RA": coord.ra.deg, "DEC": coord.dec.deg, "SR": radius_deg,
+        r = requests.get(_mocserver(), params={"RA": coord.ra.deg, "DEC": coord.dec.deg, "SR": radius_deg,
                                             "get": "id", "fmt": "json"}, timeout=30)
         r.raise_for_status()
         ids = r.json()
