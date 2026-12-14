@@ -1149,9 +1149,11 @@ class AletheiaApp:
         self.inspect = W.VBox([W.HBox([self.pick, self.prev, self.next]),
                                W.HBox([W.VBox([self.big, self.big_note]), controls]), self.strip, self.hires_out])
         # --- grid view
-        self.grid = W.GridBox(children=[W.HTML("<div style='color:#A3A8AE;font-family:monospace;padding:20px'>"
-                                               "Type a position above and press Analyse field.</div>")],
-                              layout=lay(grid_template_columns="repeat(4, 250px)", grid_gap="10px 10px"))
+        self.grid = W.GridBox(children=[W.HTML("<div class='al-empty'><b>Survey grid</b><br>Every survey you chose, side by side at the "
+                                               "same scale and centre. Analyse a field (or solve your image and click "
+                                               "the nebula) to fill it.</div>")],
+                              layout=lay(grid_template_columns="repeat(auto-fill, minmax(230px, 1fr))", grid_gap="12px 12px"))
+        self.grid.add_class("al-grid")
         # view switch: two plain buttons (Colab does not always draw Tab widgets)
         self.live_btn = W.Button(description="Live sky", button_style="info", layout=lay(width="110px"),
                                  tooltip="Full-resolution surveys streamed from CDS, adjusted live in the browser")
@@ -1691,7 +1693,8 @@ class AletheiaApp:
             tb.on_click(self._safe(lambda _b, k=key: self._activate(k)))
             self.thumbs[key] = th
             strip.append(W.VBox([th, tb], layout=W.Layout(min_width=f"{self.THUMB + 6}px")))
-        self.grid.children = cells or [W.HTML("Tick surveys under Choose surveys (right), or press Show all.")]
+        self.grid.children = cells or [W.HTML("<div class='al-empty'>No surveys chosen yet. Open Choose surveys "
+                                              "(right) and tick a few, or press Show all.</div>")]
         self._live_ready = False  # ticks changed: Live sky must be redrawn when next shown
         if getattr(self, "current_view", None) == "live" and self.result is not None:
             self._render_live()
@@ -1999,7 +2002,8 @@ class AletheiaApp:
         folder = self.base / "results" / "cutouts" / f"{name}_{self.fov:.0f}arcmin"
         self._write_cutouts(folder)
         z = shutil.make_archive(str(folder), "zip", folder)
-        self.status.value = f"&nbsp;Saved {Path(z).name} in Aletheia/results/cutouts"
+        where = self._export(z, "Cutouts")
+        self.status.value = f"&nbsp;Saved {Path(z).name} in " + (where or "Aletheia/results/cutouts")
         if self.web:
             self._offer(z, "application/zip")
             return
@@ -2097,6 +2101,54 @@ class AletheiaApp:
                 if line.startswith("ASTROMETRY_NET_API_KEY="):
                     return line.split("=", 1)[1].strip()
         return os.environ.get("ASTROMETRY_NET_API_KEY") or None   # web edition: a server secret
+
+    # ----------------------------------------------------------------- Session 33b: one folder for your results
+    def _reports_dir(self):
+        """Where finished reports, packs and cutouts are copied so you can find them in Windows:
+        config/reports_folder.txt if set, else E:\\Document aletheia\\Reports when that drive folder exists."""
+        cfg = self.base / "config" / "reports_folder.txt"
+        try:
+            if cfg.exists() and cfg.read_text().strip():
+                return Path(cfg.read_text().strip())
+        except Exception:
+            pass
+        home = Path("/mnt/e/Document aletheia")
+        return home / "Reports" if home.exists() else None
+
+    @staticmethod
+    def _win_path(p):
+        p = str(p)
+        if p.startswith("/mnt/") and len(p) > 6 and p[6] in "/":
+            return p[5].upper() + ":\\" + p[7:].replace("/", "\\")
+        return p
+
+    def _export(self, path, sub=""):
+        """Copies a finished file into the reports folder. Returns the place to tell you (a Windows path when
+        there is one), or None when there is no reports folder."""
+        dest = self._reports_dir()
+        if dest is None:
+            return None
+        try:
+            d = dest / sub if sub else dest
+            d.mkdir(parents=True, exist_ok=True)
+            shutil.copy(path, d / Path(path).name)
+            return self._win_path(d / Path(path).name)
+        except Exception as exc:
+            hl.log_problem("copying to the reports folder", exc)
+            return None
+
+    def _open_reports(self):
+        dest = self._reports_dir()
+        if dest is None:
+            self.status.value = "&nbsp;Reports are kept in Aletheia/results (no reports folder on drive E)"
+            return
+        dest.mkdir(parents=True, exist_ok=True)
+        try:
+            import subprocess
+            subprocess.Popen(["explorer.exe", self._win_path(dest)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+        self.status.value = f"&nbsp;Your reports folder: {self._win_path(dest)}"
 
     def _offer(self, path, mime):
         """Web edition: the file appears as a download button (and starts downloading by itself)."""
@@ -2872,7 +2924,8 @@ class AletheiaApp:
                     circle=self.mine_circle, measure=self._measure_here(r)) if self.mine_sol else None
         out = rp.build_report(self.base / "results" / "reports" / f"{name}.pdf", r, self.card, self.panel,
                               self.diffs, self.fov, summary_lines(r), RANK_ACCURACY, user_image=mine)
-        self.status.value = (f"&nbsp;Saved {name}.pdf ({out['pages']} pages) in Aletheia/results/reports"
+        where = self._export(out["path"]) if offer else None
+        self.status.value = (f"&nbsp;Saved {name}.pdf ({out['pages']} pages) in " + (where or "Aletheia/results/reports")
                              + (" with your image on page 2" if out.get("user_image") else
                                 (" (your image does not contain this position, so it is not included)" if mine else "")))
         if not offer:
@@ -2955,8 +3008,9 @@ class AletheiaApp:
             self._working(False)
             self._busy = False
         todo = [t for ok, t in checks if ok is False]
-        self.status.value = (f"&nbsp;Saved {Path(z).name} in Aletheia/results/packs"
-                             + (f"<br><span style='color:#E8A33D'>&nbsp;Still to do: {'; '.join(todo)}</span>"
+        where = self._export(z, "Submission packs")
+        self.status.value = (f"&nbsp;Saved {Path(z).name} in " + (where or "Aletheia/results/packs")
+                             + (f"<br><span style='color:#E8A33D'>&nbsp;Still to do: {', '.join(todo)}</span>"
                                 if todo else " (checklist complete)"))
         self.last_pack = dict(zip=z, todo=todo, folder=folder)
         if not offer:

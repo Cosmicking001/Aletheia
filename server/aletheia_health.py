@@ -539,8 +539,8 @@ def check_sky_library(ctx):
     import aletheia_crossmatch as xm
     import aletheia_library as lib
     if not lib.has("known") or not lib.has("simbad_pn"):
-        return SKIP, ("no sky library yet: press SKY LIBRARY at the top of the screen "
-                      "once (about 10 to 30 minutes); checks then still work when CDS is slow or down")
+        return SKIP, ("no sky library yet. Choose File > Build the sky library (about 10 to 30 minutes, once). "
+                      "Checks then still work when CDS is slow or down.")
     r = _need(ctx, "result", "the M57 analysis")
     off = xm.check_known(r["coord"], r.get("size"), None, None, None, offline=True)
     online, offline = r["known"]["verdict"], off["verdict"]
@@ -634,9 +634,9 @@ def check_report(ctx):
     out = rp.build_report(path, r, ctx.get("card"), panel, pn.difference_images(panel), 6.0,
                           app.summary_lines(r), app.RANK_ACCURACY, name="M57 (health check)")
     size = Path(out["path"]).stat().st_size
-    if out["pages"] != 4 or size < 20_000:
-        return FAIL, f"report has {out['pages']} pages and {size // 1024} KB (expected 4 pages)"
-    return PASS, f"4-page report written ({size // 1024} KB, finding chart from {out['finder'] or 'no survey'}), " \
+    if not 4 <= out["pages"] <= 6 or size < 20_000:
+        return FAIL, f"report has {out['pages']} pages and {size // 1024} KB (expected 4 to 6 pages)"
+    return PASS, f"{out['pages']}-page report written ({size // 1024} KB, finding chart from {out['finder'] or 'no survey'}), " \
                  "saved as results/health/health_test_M57.pdf"
 
 

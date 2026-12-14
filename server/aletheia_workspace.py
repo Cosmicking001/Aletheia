@@ -295,6 +295,72 @@ CSS = r"""<style>
 .aletheia.ws.night .ws-wtabs button.ws-on { box-shadow:inset 0 2px 0 #B2433E !important; }
 .aletheia.ws.night .ws-pt, .aletheia.ws.night .ws-insp, .aletheia.ws.night .ws-insp * { color:var(--ink) !important; }
 .aletheia.ws.night .al-svc, .aletheia.ws.night .al-svc * { color:#B2433E !important; filter:none !important; }
+/* Session 33b: instant switching (set in the browser) */
+.aletheia.ws[data-win="field"] .ws-body.img { display:none !important; }
+.aletheia.ws:not([data-win="field"]) .ws-body.field { display:none !important; }
+.aletheia.ws[data-win="field"] .ws-wtabs button.ws-go-field, .aletheia.ws:not([data-win="field"]) .ws-wtabs button.ws-go-image {
+  background:var(--img) !important; color:#fff !important; box-shadow:inset 0 2px 0 #6F8FB3 !important; }
+.aletheia.ws.night[data-win="field"] .ws-wtabs button.ws-go-field, .aletheia.ws.night:not([data-win="field"]) .ws-wtabs button.ws-go-image {
+  color:var(--ink) !important; box-shadow:inset 0 2px 0 #B2433E !important; }
+.aletheia.ws .ws-explorer > .ws-pane-options, .aletheia.ws .ws-explorer > .ws-pane-data { display:none !important; }
+.aletheia.ws[data-pane="options"] .ws-explorer > .ws-pane-workspace, .aletheia.ws[data-pane="data"] .ws-explorer > .ws-pane-workspace { display:none !important; }
+.aletheia.ws[data-pane="options"] .ws-explorer > .ws-pane-options, .aletheia.ws[data-pane="data"] .ws-explorer > .ws-pane-data { display:flex !important; }
+.aletheia.ws:not([data-pane]) .ws-vtabs .ws-vt-workspace, .aletheia.ws[data-pane="workspace"] .ws-vtabs .ws-vt-workspace,
+.aletheia.ws[data-pane="options"] .ws-vtabs .ws-vt-options, .aletheia.ws[data-pane="data"] .ws-vtabs .ws-vt-data {
+  color:var(--ink) !important; background:var(--pane) !important; border-left-color:var(--gold) !important; }
+/* the three field views switch in the browser too */
+.aletheia.ws[data-view] .ws-v-live, .aletheia.ws[data-view] .ws-v-grid, .aletheia.ws[data-view] .ws-v-inspect { display:none !important; }
+.aletheia.ws[data-view="live"] .ws-v-live, .aletheia.ws[data-view="inspect"] .ws-v-inspect { display:flex !important; }
+.aletheia.ws[data-view="grid"] .ws-v-grid { display:grid !important; }
+.aletheia.ws[data-view] .ws-seg button { background:none !important; box-shadow:none !important; color:var(--ink2) !important; }
+.aletheia.ws[data-view="live"] .ws-seg button.ws-to-live, .aletheia.ws[data-view="grid"] .ws-seg button.ws-to-grid,
+.aletheia.ws[data-view="inspect"] .ws-seg button.ws-to-inspect { background:rgba(0,0,0,.28) !important; color:var(--ink) !important;
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.5) !important; }
+/* sharper text on Windows: hinted Segoe UI, no geometric precision */
+.aletheia.ws { --wui:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif; text-rendering:optimizeLegibility !important; --ink3:#A7ACB2; }
+/* the tools: a light touch of glass (about a quarter strength) */
+.aletheia.ws .ws-tools button, .aletheia.ws .ws-acts button, .aletheia.ws .ws-wt button:not(.ws-go-image):not(.ws-go-field) {
+  border-radius:7px !important; border:1px solid rgba(255,255,255,.10) !important;
+  background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.035) 55%,rgba(255,255,255,.02)) ,#2A2D31 !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(0,0,0,.25),0 2px 6px rgba(0,0,0,.35) !important;
+  -webkit-backdrop-filter:blur(8px) saturate(140%); backdrop-filter:blur(8px) saturate(140%);
+  transition:background-color .12s ease, transform .08s ease, box-shadow .12s ease; }
+.aletheia.ws .ws-tools button:hover, .aletheia.ws .ws-acts button:hover {
+  background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.06) 55%,rgba(255,255,255,.03)),#2E3237 !important; }
+.aletheia.ws .ws-tools button:active, .aletheia.ws .ws-acts button:active { transform:translateY(1px);
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.55) !important; }
+.aletheia.ws .ws-tools button.ws-primary, .aletheia.ws .ws-acts button.ws-primary {
+  background:linear-gradient(180deg,rgba(255,240,205,.55),rgba(255,214,140,.12) 48%,rgba(0,0,0,0) 52%),linear-gradient(#ECB04B,#D18F29) !important;
+  border-color:rgba(255,215,140,.55) !important; color:#1C1405 !important;
+  box-shadow:inset 0 1px 0 rgba(255,245,220,.7),0 2px 8px rgba(226,162,59,.28) !important; }
+.aletheia.ws .ws-seg { border-radius:8px !important; border:1px solid rgba(255,255,255,.10) !important;
+  background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02)),#25282C; }
+.aletheia.ws .ws-seg button { border-radius:0 !important; background:none !important; box-shadow:none !important; border:0 !important; }
+.aletheia.ws .ws-seg button.mod-info { background:rgba(0,0,0,.28) !important; box-shadow:inset 0 1px 3px rgba(0,0,0,.5) !important; }
+.aletheia.ws.night .ws-tools button, .aletheia.ws.night .ws-acts button { background:#1A0707 !important; border-color:#3A1212 !important; box-shadow:none !important; }
+.aletheia.ws.night .ws-tools button.ws-primary, .aletheia.ws.night .ws-acts button.ws-primary { background:#8E3330 !important; color:#0B0303 !important; }
+/* survey grid: tiles as cards, a clear empty state */
+.aletheia.ws .al-grid { padding:12px; }
+.aletheia.ws .al-grid > .widget-html, .aletheia.ws .al-grid > .widget-vbox { background:var(--pane); border:1px solid var(--line);
+  border-radius:8px; padding:6px; box-shadow:0 1px 3px rgba(0,0,0,.35); }
+.aletheia.ws .al-grid img { width:100% !important; height:auto !important; border-radius:4px; }
+.aletheia.ws .al-empty { grid-column:1 / -1; color:var(--ink2); font:14px/1.55 var(--wui); padding:28px 24px; max-width:560px; }
+.aletheia.ws .al-empty b { color:var(--ink); font-weight:600; font-size:15px; }
+/* a liquid progress bar */
+.ws-prog { display:flex; align-items:center; gap:10px; }
+.ws-prog-track { position:relative; width:190px; height:10px; border-radius:999px; overflow:hidden;
+  background:linear-gradient(180deg,rgba(0,0,0,.45),rgba(255,255,255,.05)); box-shadow:inset 0 1px 2px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.07); }
+.ws-prog-fill { position:absolute; left:0; top:0; bottom:0; border-radius:999px; transition:width .45s cubic-bezier(.2,.8,.2,1);
+  background:linear-gradient(180deg,rgba(255,246,222,.75),rgba(255,214,140,.2) 45%,rgba(0,0,0,0) 55%),linear-gradient(90deg,#C9842A,#EDB04B,#F6C66A);
+  box-shadow:0 0 10px rgba(237,176,75,.45); }
+.ws-prog-fill::after { content:""; position:absolute; inset:0; border-radius:999px;
+  background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 48%,transparent 66%); background-size:200% 100%;
+  animation:wsShine 1.6s linear infinite; }
+@keyframes wsShine { from { background-position:150% 0; } to { background-position:-50% 0; } }
+@media (prefers-reduced-motion:reduce) { .ws-prog-fill::after { animation:none; } .ws-prog-fill { transition:none; } }
+.ws-pct { font:13px var(--wnum); color:var(--ink2); min-width:38px; }
+.aletheia.ws.night .ws-prog-fill { background:linear-gradient(90deg,#6E2622,#B2433E); box-shadow:none; }
+.aletheia.ws.night .ws-prog-fill::after { display:none; }
 /* the star window and other overlays stay on top */
 .aletheia.ws .al-sc-modal { z-index:200; }
 /* night: images and charts go red too */
@@ -326,7 +392,8 @@ MENUS = [
     ("Catalogues", [("Analyse the position", "analyse", "Enter"), ("Show the full star table", "table"),
                     ("Choose surveys…", "surveys")]),
     ("Stars", [("Central star window", "star"), ("Central star from Gaia only", "gaia")]),
-    ("Report", [("Candidate report (PDF)", "report"), ("Submission pack", "pack"), ("Download cutouts (ZIP)", "cutouts")]),
+    ("Report", [("Candidate report (PDF)", "report"), ("Submission pack", "pack"), ("Download cutouts (ZIP)", "cutouts"),
+                ("-", ""), ("Open the reports folder", "reports")]),
     ("View", [("Your image", "win-image"), ("Field: live sky", "view-live"), ("Field: survey grid", "view-grid"),
               ("Field: processing", "view-inspect"), ("-", ""), ("Night mode", "night", "N")]),
 ]
@@ -379,6 +446,21 @@ def _chrome_class():
           }
           setTimeout(() => { try { if (localStorage.getItem("aletheia.night") === "1") toggleNight(true); } catch (e) {} }, 400);
           window.aletheiaNight = () => toggleNight();
+          const setWin = (w) => { const r = root(); if (r) r.dataset.win = w; };
+          const setPane = (p) => { const r = root(); if (r) r.dataset.pane = p; };
+          setTimeout(() => { const r = root(); if (r) { r.dataset.win = r.dataset.win || "image"; r.dataset.pane = r.dataset.pane || "workspace"; } }, 50);
+          if (!window.__aletheiaSwitch) {
+            window.__aletheiaSwitch = true;
+            document.addEventListener("click", (e) => {
+              const t = e.target.closest ? e.target.closest("button") : null; if (!t) return;
+              for (const v of ["live", "grid", "inspect"]) if (t.classList.contains("ws-to-" + v)) { const r = root(); if (r) r.dataset.view = v; }
+              if (t.classList.contains("ws-go-image")) setWin("image");
+              else if (t.classList.contains("ws-go-field") || t.classList.contains("ws-to-field")) setWin("field");
+              for (const k of ["workspace", "options", "data"]) if (t.classList.contains("ws-vt-" + k)) setPane(k);
+            }, true);
+          }
+          model.on("msg:custom", (m) => { if (m && m.win) setWin(m.win); if (m && m.pane) setPane(m.pane);
+            if (m && m.view) { const r = root(); if (r) r.dataset.view = m.view; } });
           model.on("msg:custom", (m) => { if (m && m.night) toggleNight(); });
           if (!window.__aletheiaKeys) {
             window.__aletheiaKeys = true;
@@ -453,6 +535,7 @@ def apply(ui, base, extra_panels=()):
     """Turns the app's screen into the workspace. ui: the AletheiaApp (server edition)."""
     lay = W.Layout
     app_mod.pipeline_html = pipeline_vertical          # the steps list replaces the strip
+    app_mod.progress_html = progress_liquid            # a liquid bar instead of 24 blocks
     css = CSS.replace("ICONS_CSS", icon_css())
 
     # --- menu bar
@@ -485,8 +568,13 @@ def apply(ui, base, extra_panels=()):
     _btn(ui.gaia_btn, "Central star", "cspn", "Central star from Gaia at the typed position", ("ws-lbl",))
     _btn(ui.mine_all_btn, "Run all", "run", "Run everything on the clicked spot (R)", ("ws-primary",))
     _btn(ui.mine_stop, "Stop", "stop", "Stop now (Esc)")
-    for b, d, i in ((ui.live_btn, "Live sky", "field"), (ui.grid_btn, "Grid", "grid"), (ui.insp_btn, "Processing", "sliders")):
-        _btn(b, d, None, None)
+    for b, d, tip in ((ui.live_btn, "Live sky", "A zoomable sky at the analysed position, from the surveys you chose. "
+                                                  "Drag to pan, scroll to zoom, switch surveys at the top."),
+                      (ui.grid_btn, "Survey grid", "Every survey you chose, side by side at the same scale and centre, "
+                                                   "so you can see at a glance where the nebula shows and where not."),
+                      (ui.insp_btn, "Processing", "One survey at a time with stretch, smoothing and H-alpha minus red "
+                                                  "difference, to bring out faint nebulosity.")):
+        _btn(b, d, None, tip)
     views = W.HBox([ui.live_btn, ui.grid_btn, ui.insp_btn])
     views.add_class("ws-seg")
     night = W.Button(description="Night", tooltip="Red night mode for the telescope (N)")
@@ -530,13 +618,14 @@ def apply(ui, base, extra_panels=()):
     explorer = W.VBox(list(panes.values()))
     explorer.add_class("ws-explorer")
 
-    def show_tab(key):
-        for k, p in panes.items():
-            p.layout.display = "flex" if k == key else "none"
-            (tabs[k].add_class if k == key else tabs[k].remove_class)("ws-on")
+    # Session 33b: switching tabs and windows happens in the browser at once (no wait for Python)
+    for k, p in panes.items():
+        p.add_class(f"ws-pane-{k}")
     for k, tb in tabs.items():
-        tb.on_click(lambda _b, k=k: show_tab(k))
-    show_tab("workspace")
+        tb.add_class(f"ws-vt-{k}")
+
+    def show_tab(key):
+        chrome.send({"pane": key})
     ui._ws_tab = show_tab
 
     # --- the work window (centre): your image, or the field
@@ -568,15 +657,18 @@ def apply(ui, base, extra_panels=()):
     center = W.VBox([win])
     center.add_class("ws-center")
 
+    img_body.add_class("img")
+    img_tab.add_class("ws-go-image")
+    field_tab.add_class("ws-go-field")
+    for b in (ui.live_btn, ui.grid_btn, ui.insp_btn, ui.go):
+        b.add_class("ws-to-field")
+    for w, b, k in ((ui.live, ui.live_btn, "live"), (ui.grid, ui.grid_btn, "grid"), (ui.inspect, ui.insp_btn, "inspect")):
+        w.add_class(f"ws-v-{k}")
+        b.add_class(f"ws-to-{k}")
+
     def show_win(which):
-        img = which == "image"
-        img_body.layout.display = "flex" if img else "none"
-        field_body.layout.display = "none" if img else "flex"
-        (img_tab.add_class if img else img_tab.remove_class)("ws-on")
-        (field_tab.remove_class if img else field_tab.add_class)("ws-on")
+        chrome.send({"win": "image" if which == "image" else "field"})
         _title(ui)
-    img_tab.on_click(lambda _b: show_win("image"))
-    field_tab.on_click(lambda _b: show_win("field"))
     ui._ws_win = show_win
 
     # the old two-mode switch now chooses the window
@@ -589,7 +681,12 @@ def apply(ui, base, extra_panels=()):
         ui.mine.layout.display = "none"
         show_win("image" if which == "image" else "field")
     ui._mode = mode
-    ui.go.on_click(lambda _b: show_win("field"))
+    _orig_view = ui._view
+
+    def view(which):
+        chrome.send({"view": which})
+        _orig_view(which)
+    ui._view = view
 
     # --- inspector (right)
     _btn(ui.report_btn, "Candidate report (PDF)", "report", extra=("ws-primary", "ws-wide"))
@@ -628,9 +725,43 @@ def apply(ui, base, extra_panels=()):
         old_refresh()
         _title(ui)
     ui._pipe_refresh = refresh
+    for w in (ui.status, ui.mine_status, ui.summary, ui.sc_body):   # Session 33b: plain written sentences
+        w.observe(lambda ch, w=w: _tidy_widget(w, ch), names="value")
     mode("image")
     ui._pipe_refresh()
     return ui
+
+
+def progress_liquid(a, b, step=""):
+    """Session 33b: a smooth, liquid progress bar with the percentage."""
+    b = max(0.0, min(100.0, float(b)))
+    return (f"<div class='ws-prog'><div class='ws-prog-track'><div class='ws-prog-fill' style='width:{b:.1f}%'></div></div>"
+            f"<span class='ws-pct'>{b:.0f}%</span></div>")
+
+
+def tidy(html):
+    """Messages read as written sentences: a semicolon between clauses becomes a full stop and a capital
+    (only in the text, never inside HTML tags or styles)."""
+    import re
+    parts = re.split(r"(<[^>]*>)", str(html))
+    out = []
+    for p in parts:
+        if p.startswith("<"):
+            out.append(p)
+            continue
+        p = re.sub(r";\s+([a-z])", lambda m: ". " + m.group(1).upper(), p)
+        p = re.sub(r";\s+", ". ", p)
+        out.append(p)
+    return "".join(out)
+
+
+def _tidy_widget(w, ch):
+    v = ch.get("new") or ""
+    if ";" not in v:
+        return
+    t = tidy(v)
+    if t != v:
+        w.value = t
 
 
 def _title(ui):
@@ -691,6 +822,9 @@ def _act(ui, a):
                 if a in ("solve", "measure", "compare", "stars", "runall"):
                     ui._ws_win("image")
                 b.click()
+            return
+        if a == "reports":
+            ui._open_reports()
             return
         if a.startswith("tab-"):
             ui._ws_tab(a[4:])
