@@ -595,11 +595,14 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
     else:
         hh = hints_from_header(header, f)
         scale_guess = 0.5 * (hh["scale_lower"] + hh["scale_upper"]) if "scale_lower" in hh else None
+        scale_from_memory = False
         if scale_guess is None and scales_file:
             mem = remembered_scale(scales_file, grey.shape)
             scale_guess = mem * f if mem else None
+            scale_from_memory = bool(mem)
         if width_deg:      # Session 32: the image width you typed (most reliable when given)
             scale_guess = float(width_deg) * 3600.0 / disp.shape[1]
+            scale_from_memory = False
             progress(f"using your image width: {width_deg:.3g} deg ({scale_guess / f:.2f} arcsec per pixel)")
         centre_guess, wide = (hint, True) if hint is not None else (
             (SkyCoord(hh["center_ra"] * u.deg, hh["center_dec"] * u.deg), False) if "center_ra" in hh else (None, False))
@@ -630,7 +633,7 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
                     quick_note = (quick_note + "; " if quick_note else "") + f"ASTAP: {astp.why_not()}"
                     progress(f"ASTAP cannot run: {astp.why_not()}")
                 if astp.available():
-                    res = astp.solve(disp, scale_guess, centre_guess, progress)
+                    res = astp.solve(disp, scale_guess, centre_guess, progress, also_ladder=scale_from_memory)
                     w, k = res["wcs"], 1
                     method = f"ASTAP on this computer ({res['database'].upper()} star database, {res['seconds']:.0f} s)"
             except StopRequested:

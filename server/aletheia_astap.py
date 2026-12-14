@@ -95,7 +95,7 @@ def _read_wcs(base):
         return WCS(hdr, naxis=2), ""
 
 
-def solve(disp, scale_guess=None, hint=None, progress=print, limit_s=TOTAL_LIMIT_S, runner=None):
+def solve(disp, scale_guess=None, hint=None, progress=print, limit_s=TOTAL_LIMIT_S, runner=None, also_ladder=False):
     """disp: the reduced picture (FITS orientation); scale_guess: arcsec per pixel of disp, or None;
     hint: rough position (SkyCoord) or None (then the whole sky is searched)."""
     exe = binary()
@@ -104,6 +104,8 @@ def solve(disp, scale_guess=None, hint=None, progress=print, limit_s=TOTAL_LIMIT
         raise RuntimeError("ASTAP or its star database is not installed")
     H = disp.shape[0]
     fovs = [H * scale_guess / 3600.0] if scale_guess else list(FOV_LADDER)
+    if scale_guess and also_ladder:   # a remembered scale may belong to another telescope: try the ladder after it
+        fovs += [x for x in FOV_LADDER if abs(x / fovs[0] - 1) > 0.25]
     run = runner or (lambda cmd, t: subprocess.run(cmd, capture_output=True, text=True, timeout=t))
     t0, last = time.time(), ""
     with tempfile.TemporaryDirectory(prefix="aletheia_astap_") as tmp:
