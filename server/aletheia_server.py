@@ -116,7 +116,15 @@ def _app_class():
                 cds_dot = f"<span title='{mr.summary()}'><span style='color:{col}'>●</span> {lab}</span>"
             except Exception:
                 cds_dot = ""
-            return html.replace("DRIVE", "STORAGE").replace("</div>", astap_dot + cds_dot + "</div>", 1)
+            try:   # Session 32: Gaia from the PixInsight files on this computer
+                import aletheia_xpsd as xp
+                cat = xp.catalogues()
+                gaia_dot = (f"<span title='{cat.describe() if cat.has_gaia else 'No PixInsight Gaia files found (put "
+                            f"their folder in config/xpsd_folders.txt)'}'><span style='color:"
+                            f"{'#8CC084' if cat.has_gaia else '#5A6066'}'>●</span> GAIA</span>")
+            except Exception:
+                gaia_dot = ""
+            return html.replace("DRIVE", "STORAGE").replace("</div>", astap_dot + cds_dot + gaia_dot + "</div>", 1)
     return ServerApp
 
 

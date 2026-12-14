@@ -17,6 +17,7 @@ import numpy as np
 
 import aletheia_coords as ac
 import aletheia_cspn as cs
+import aletheia_starcard as stc
 import aletheia_crossmatch as xm
 import aletheia_imposters as im
 import aletheia_panels as pn
@@ -200,6 +201,12 @@ def cspn_html(result, top=3):
             "Bailer-Jones et al. 2021; white dwarf probability, temperature, gravity and mass Gentile Fusillo et al. "
             "2021; central-star catalogues Chornay &amp; Walton 2021, Gonzalez-Santamaria et al. 2021. Nebula radius "
             "and absolute magnitude are computed estimates without extinction correction.</div>")
+    if c.get("source"):       # Session 32: which Gaia was read
+        note = (f"<div style='color:#6E6E73;font-size:11px;margin-top:4px'>Stars read offline from {c['source']}; "
+                "parallax errors are quality tiers (no RUWE, no Gaia source ids). Open the Central star window for "
+                "temperature, distance and the HR diagram.</div>") + note
+    for n in c.get("notes", []):
+        note += f"<div style='color:#E8A33D;font-size:11px'>{n}</div>"
     return head + "".join(lines) + note
 
 
@@ -420,6 +427,18 @@ def faint_hint(item, size_arcmin, fov):
 
 
 def gaia_for_field(coord, fov_arcmin):
+    try:   # Session 32: Gaia from the PixInsight files on this computer, when installed (offline)
+        import aletheia_xpsd as xp
+        half = fov_arcmin / 60.0 / 2
+        d = xp.gaia_cone(coord.ra.deg, coord.dec.deg, half * 1.4143, g_max=19)
+        if d is not None:
+            if not d:
+                return np.array([]), np.array([]), np.array([])
+            dra = (d["ra"] - coord.ra.deg + 180) % 360 - 180
+            keep = (np.abs(dra * np.cos(np.radians(coord.dec.deg))) <= half) & (np.abs(d["dec"] - coord.dec.deg) <= half)
+            return d["ra"][keep], d["dec"][keep], d["g"][keep]
+    except Exception:
+        pass
     from astroquery.vizier import Vizier
     import astropy.units as u
     v = Vizier(columns=["RA_ICRS", "DE_ICRS", "Gmag"], column_filters={"Gmag": "<19"}, row_limit=80000)
@@ -1150,6 +1169,19 @@ class AletheiaApp:
         self.show_marks = W.Checkbox(value=True, description="Mark central-star candidates", indent=False,
                                      layout=lay(width="230px"))
         self.table_btn = W.Button(description="Show full star table", layout=lay(width="170px"))
+        self.star_btn = W.Button(description="Central star window", layout=lay(width="180px"),
+                                 tooltip="Temperature, distance, HR diagram and spectrum of the central-star candidates")
+        self.sc_pick = W.Dropdown(options=[], layout=lay(width="520px"))
+        self.sc_close = W.Button(description="Close", layout=lay(width="90px"))
+        self.sc_body = W.HTML()
+        self.sc_title = W.HTML()
+        self.sc_pick.layout.flex = "0 0 auto"
+        self.sc_body.layout.flex = "0 0 auto"
+        self.sc_box = W.VBox([W.HBox([self.sc_title, W.HTML(layout=lay(flex="1 1 auto")), self.sc_close],
+                                     layout=lay(align_items="center", flex="0 0 auto", min_height="44px")),
+                              self.sc_pick, self.sc_body], layout=lay(display="none"))
+        self.sc_box.add_class("al-sc-modal")
+        self._sc_result, self._sc_busy = None, False
         # Session 23: discovery dossier and submission pack
         self.pack_btn = W.Button(description="Submission pack", layout=lay(width="160px"),
                                  tooltip="Dossier, draft emails, report and survey images in one zip (nothing is sent)")
@@ -1215,7 +1247,12 @@ class AletheiaApp:
         self.options.layout.display = "none"
         self.mode_bar = W.HBox([self.mode_search, self.mine_btn])
         self.mode_bar.add_class("al-seg")
-        self.search_panel = W.VBox([W.HBox([self.pos, self.size, self.go]), W.HBox([self.more_btn]), self.options])
+        # Session 32: the central-star window, from a typed position (quick, Gaia only) or from the results
+        self.gaia_btn = W.Button(description="Central star (Gaia)", layout=lay(width="170px"),
+                                 tooltip="Look for the central star at this position with Gaia only (fast; uses "
+                                         "your PixInsight Gaia files when installed) and open the star window")
+        self.search_panel = W.VBox([W.HBox([self.pos, self.size, self.go]), W.HBox([self.more_btn, self.gaia_btn]),
+                                    self.options])
         self.search_panel.add_class("al-panel")
         self.mine.add_class("al-panel")
         # Session 28 header: logo, mode switch, what Aletheia can use, health check; the progress strip below
@@ -1257,6 +1294,11 @@ class AletheiaApp:
             pass
         self.show_marks.observe(self._safe(lambda _c: self._rebuild()), names="value")
         self.table_btn.on_click(self._safe(lambda _b: self._toggle_table()))
+        self.star_btn.on_click(self._safe(lambda _b: self._background(lambda: self._open_starcard(self.result),
+                                                                      self.star_btn, "Opening...")))
+        self.gaia_btn.on_click(self._safe(lambda _b: self._background(self._gaia_only, self.gaia_btn, "Searching...")))
+        self.sc_close.on_click(self._safe(lambda _b: setattr(self.sc_box.layout, "display", "none")))
+        self.sc_pick.observe(self._safe(lambda _c: self._sc_render()), names="value")
         self.surveys_btn = W.Button(description="Surveys", layout=lay(width="130px"),
                                     tooltip="Choose which surveys to show (the usual ones are already ticked)")
         self.surveys_btn.on_click(self._safe(lambda _b: self._toggle_surveys()))
@@ -1267,13 +1309,14 @@ class AletheiaApp:
         self.view_tabs.add_class("al-tabs")
         self.main = W.VBox([self.summary,
                             self.view_tabs,
-                            W.HBox([self.report_btn, self.pack_btn, self.download, self.table_btn, self.show_marks],
+                            W.HBox([self.report_btn, self.pack_btn, self.download, self.table_btn, self.star_btn,
+                                    self.show_marks],
                                    layout=lay(flex_flow="row wrap", align_items="center")),
                             self.pack_box, self.table, self.info, self.live, self.grid, self.inspect],
                            layout=lay(flex="1 1 auto"))
         body = W.HBox([self.sidebar, self.main])
         body.add_class("al-body")
-        self.ui = W.VBox([W.HTML(APP_CSS), top, body])
+        self.ui = W.VBox([W.HTML(APP_CSS + stc.STYLE), top, body, self.sc_box])
         self.ui.add_class("aletheia")
         self._surveys_label()
         self.summary.value = ("<div class='al-cards'><div class='al-card wide al-muted'>Type a position above (any format) "
@@ -1659,6 +1702,57 @@ class AletheiaApp:
             button.disabled, button.description = False, label
             self._job_running = False
         return True
+
+    # ----------------------------------------------------------------- Session 32: central-star window
+    def _gaia_only(self):
+        """Central-star search at the typed position without the full analysis (Gaia, plus the online
+        catalogues when they answer), then the window."""
+        try:
+            coord = ac.parse_position(self.pos.value)
+        except Exception as exc:
+            self.status.value = f"&nbsp;Could not read the position: {exc}"
+            return
+        size = self._num(self.size.value)
+        self.status.value = "&nbsp;Looking for central-star candidates with Gaia..."
+        cspn = cs.find_central_stars(coord, size)
+        self._open_starcard(dict(coord=coord, size=size, cspn=cspn))
+
+    def _open_starcard(self, result):
+        if not result:
+            self.status.value = "&nbsp;Analyse a field first, or use Central star (Gaia) next to More options."
+            return
+        stars = (result.get("cspn") or {}).get("stars", [])[:5]
+        self._sc_result = result
+        c = result["coord"]
+        self.sc_title.value = (f"<span class='al-sc-h'>CENTRAL STAR · RA {c.ra.deg:.5f} Dec {c.dec.deg:+.5f}"
+                               + (f" · nebula {result['size']:g}'" if result.get("size") else "") + "</span>")
+        opts = []
+        for st in stars:
+            bits = [f"#{st['rank']}", f"{st['sep']:.1f}\" from centre"]
+            if st.get("G") is not None:
+                bits.append(f"G {st['G']:.2f}")
+            if st.get("bp_rp") is not None:
+                bits.append(f"BP-RP {st['bp_rp']:+.2f}")
+            if st.get("cspn"):
+                bits.append("catalogued CSPN")
+            opts.append((" · ".join(bits), len(opts)))
+        self._sc_busy = True
+        try:
+            self.sc_pick.options = opts or [("no candidates", 0)]
+            self.sc_pick.value = 0
+        finally:
+            self._sc_busy = False
+        self.sc_box.layout.display = "flex"
+        self._sc_render()
+
+    def _sc_render(self):
+        if self._sc_busy or self._sc_result is None:
+            return
+        self.status.value = "&nbsp;Drawing the central-star window..."
+        self.sc_body.value = "<div class='al-sc-n'>Reading Gaia and drawing...</div>"
+        html, _facts = stc.build(self._sc_result, chosen=int(self.sc_pick.value or 0))
+        self.sc_body.value = html
+        self.status.value = "&nbsp;Central-star window ready."
 
     def _toggle_table(self):
         show = self.table.layout.display == "none"

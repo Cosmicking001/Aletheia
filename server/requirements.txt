@@ -12,3 +12,5 @@ pillow
 requests
 beautifulsoup4
 tifffile
+lz4
+zstandard

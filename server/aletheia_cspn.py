@@ -92,7 +92,42 @@ def _rows_with_pos(tablelist):
     return out
 
 
+def local_gaia_stars(coord, radius_arcsec):
+    """Session 32: Gaia from the PixInsight files on this computer (offline, no source ids, no RUWE).
+    None when no local Gaia files are installed."""
+    try:
+        import aletheia_xpsd as xp
+        cat = xp.catalogues()
+        if not cat.has_gaia:
+            return None
+        d = cat.gaia(coord.ra.deg, coord.dec.deg, radius_arcsec / 3600.0)
+    except Exception:
+        return None
+    rel = cat.gaia_release.replace("Gaia", "")
+    stars = []
+    if not d:
+        return stars
+    seps = xp.separation_deg(coord.ra.deg, coord.dec.deg, d["ra"], d["dec"]) * 3600
+    order = np.argsort(seps)
+    for i in order:
+        ra, de = float(d["ra"][i]), float(d["dec"][i])
+        bp, rp, plx = float(d["bp"][i]), float(d["rp"][i]), float(d["plx"][i])
+        lo, hi = xp.parallax_error_band(d["flags"][i])
+        stars.append(dict(source=f"{rel} J{ra:.5f}{de:+.5f}", coord=SkyCoord(ra * u.deg, de * u.deg),
+                          sep=float(seps[i]), G=float(d["g"][i]),
+                          bp_rp=(bp - rp) if np.isfinite(bp) and np.isfinite(rp) else None,
+                          plx=plx if np.isfinite(plx) else None,
+                          e_plx=(hi if hi is not None else 2.0) if np.isfinite(plx) else None,  # top of the quality tier
+                          ruwe=None, p_wd=None, cspn=[], cspn_note="", local=True,
+                          pmra=float(d["pmra"][i]), pmdec=float(d["pmdec"][i]), flags=int(d["flags"][i])))
+    return stars
+
+
 def gaia_stars(coord, radius_arcsec, querier=None):
+    if querier is None:       # tests pass their own querier and keep the online path
+        local = local_gaia_stars(coord, radius_arcsec)
+        if local is not None:
+            return local
     q = querier or _query
     tl = q(GAIA, coord, radius_arcsec, columns=("Source", "RA_ICRS", "DE_ICRS", "Gmag", "BP-RP", "Plx",
                                                  "e_Plx", "RUWE", "pmRA", "pmDE"), row_limit=GAIA_ROW_LIMIT)
@@ -315,18 +350,38 @@ def find_central_stars(coord, size_arcmin=None, querier=None):
     stars = gaia_stars(coord, r, querier)
     truncated = len(stars) >= GAIA_ROW_LIMIT
     if stars:
-        add_white_dwarfs(stars, coord, r, querier)
-        add_cspn_catalogues(stars, coord, r, querier)
-        add_distances(stars, coord, r, querier)
-        add_ultraviolet(stars, coord, r, querier)
+        # each online catalogue is optional: with local Gaia the stars are known even when CDS is down
+        notes = []
+        for step in (add_white_dwarfs, add_cspn_catalogues, add_distances, add_ultraviolet):
+            try:
+                step(stars, coord, r, querier)
+            except Exception as exc:
+                if querier is not None:
+                    raise
+                notes.append(f"{step.__name__.replace('add_', '').replace('_', ' ')}: not checked "
+                             f"({' '.join(str(exc).split())[:80]})")
+        if any(st.get("local") for st in stars):
+            for st in stars:
+                if st.get("dist") is None and st.get("plx") and st.get("e_plx") and st["plx"] / st["e_plx"] >= 5:
+                    st["dist"] = 1000.0 / st["plx"]          # 1/parallax: good parallaxes only
+                    st["dist_lo"] = 1000.0 / (st["plx"] + st["e_plx"])
+                    st["dist_hi"] = 1000.0 / (st["plx"] - st["e_plx"])
+                    st["dist_source"] = "parallax"
         for st in stars:
             plausibility(st, size_arcmin)
         stars = score(stars, size_arcmin)
-    return dict(stars=stars, radius=r, truncated=truncated)
+    out = dict(stars=stars, radius=r, truncated=truncated)
+    if stars and any(st.get("local") for st in stars):
+        import aletheia_xpsd as xp
+        out["source"] = xp.catalogues().describe()
+    if stars and 'notes' in locals() and notes:
+        out["notes"] = notes
+    return out
 
 
 def describe_star(s):
-    bits = [f"#{s['rank']} Gaia DR3 {s['source']}", f"{s['sep']:.1f}\" from centre"]
+    bits = [f"#{s['rank']} " + (f"Gaia {s['source']}" if s.get("local") else f"Gaia DR3 {s['source']}"),
+            f"{s['sep']:.1f}\" from centre"]
     if s["G"] is not None:
         bits.append(f"G {s['G']:.2f}")
     if s["bp_rp"] is not None:

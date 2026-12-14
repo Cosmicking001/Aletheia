@@ -263,7 +263,25 @@ def find_stars(d, nmax=300):
     return np.array(out).reshape(-1, 2)
 
 
+def _local_gaia(centre, radius_deg, glim, n=None):
+    """Session 32: (ra, dec, G) brightest first from the PixInsight Gaia files on this computer, or None."""
+    try:
+        import aletheia_xpsd as xp
+        d = xp.gaia_cone(centre.ra.deg, centre.dec.deg, radius_deg, g_max=glim)
+    except Exception:
+        return None
+    if d is None:
+        return None
+    if not d:
+        return np.array([]), np.array([]), np.array([])
+    o = np.argsort(d["g"])[: n or None]
+    return d["ra"][o], d["dec"][o], d["g"][o]
+
+
 def _gaia(centre, radius_deg, glim):
+    loc = _local_gaia(centre, min(radius_deg, 5.0), glim)
+    if loc is not None:
+        return SkyCoord(loc[0] * u.deg, loc[1] * u.deg)
     from astroquery.vizier import Vizier
     v = Vizier(columns=["RA_ICRS", "DE_ICRS", "Gmag"], column_filters={"Gmag": f"<{glim}"}, row_limit=8000)
     v.TIMEOUT = 120
@@ -325,6 +343,9 @@ def _tiered(gaia_fn):
 
 def _gaia_bright(centre, radius_deg, n=6000):
     """Brightest Gaia DR3 stars around a position: (ra, dec, G) arrays, brightest first."""
+    loc = _local_gaia(centre, radius_deg, 19, n)
+    if loc is not None:
+        return loc
     from astroquery.vizier import Vizier
     v = Vizier(columns=["RA_ICRS", "DE_ICRS", "+Gmag"], column_filters={"Gmag": "<19"}, row_limit=n)
     v.TIMEOUT = GAIA_TIMEOUT_S
