@@ -24,8 +24,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote_plus
 
-AGENT = ("Aletheia private research tool (planetary nebula candidate search by Utkarsh Mishra, "
-         "Shooting Stars Astrophotography; slow requests as agreed with AstroBin)")
+AGENT = "Aletheia research tool (slow requests, as agreed with AstroBin)"
 DAILY_DEFAULT = 40
 HARD_MAX = 100          # never more pages than this in one day, whatever the settings say
 DELAY_S = 15.0          # seconds between requests
@@ -50,6 +49,8 @@ DEFAULTS = {
     "download_yes": [r"\bDownload\b[^<]{0,40}(original|full|HD|resolution)", r'"downloadLimitation"\s*:\s*"EVERYBODY"',
                      r'"download_limitation"\s*:\s*0'],
     "download_url": [r'"(https://cdn\.astrobin\.com/[^"]+?\.(?:jpg|jpeg|png|tif|tiff))"'],
+    "hour": 1,                       # nightly sweep start, local time
+    "areas": [],                     # constellations swept in turn, e.g. ["Cassiopeia", "Cepheus"]
 }
 NOT_IDS = {"search", "forum", "images", "groups", "explor", "api", "users"}
 
@@ -228,7 +229,7 @@ def probe(base, constellation="Cassiopeia", get=None, out_dir=None):
     return ". ".join(notes) + f". Saved in {out}."
 
 
-def sweep(base, constellation, progress=print, get=None, download=None):
+def sweep(base, constellation, progress=print, get=None, download=None, check=None):
     """One night's sweep: search pages for narrowband images of the constellation, then image pages, until the
     day's allowance is used. Returns a short summary. Downloads only images whose photographer allows it."""
     if not permission(base):
@@ -268,7 +269,15 @@ def sweep(base, constellation, progress=print, get=None, download=None):
                 info["status"] = "not narrowband, skipped"
             seen[h] = info["status"]
             if info["tags"]:
-                b.st.setdefault("queue", []).append(info)
+                if info.get("file") and check is not None:
+                    try:
+                        rec = check(info)
+                        info["flagged"] = len(rec.get("flagged") or [])
+                        info["status"] += f", checked: {info['flagged']} flagged" if rec.get("status") == "checked" \
+                            else f", {rec.get('status')}"
+                    except Exception as e:
+                        info["status"] += f", check failed ({type(e).__name__})"
+                b.st.setdefault("queue", []).append({k: v for k, v in info.items() if k != "file"})
                 new.append(info)
             progress(f"AstroBin: {h} {info['title'][:50]} [{', '.join(info['tags']) or '-'}] {info['status']}")
     except StopIteration as e:

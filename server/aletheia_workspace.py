@@ -742,17 +742,25 @@ def apply(ui, base, extra_panels=()):
 
 
 def _astrobin_box(ui, base):
-    """Session 36: the slow nightly AstroBin sweep (agreed pace, downloads only where the photographer allows)."""
+    """Session 36-37: the slow nightly AstroBin sweep (agreed pace, downloads only where the photographer allows),
+    and the automatic check of every downloaded image (aletheia_sweep)."""
+    import datetime as _dt
     import threading
+    import time as _time
     import aletheia_astrobin as ab
+    import aletheia_sweep as swp
+    import aletheia_upload as up
     cfg = ab.settings(base)
     agreed = W.Text(value=ab.permission(base), placeholder="Who at AstroBin agreed, and when")
     agreed.tooltip = "Kept as the record of the agreement. The sweep does not run while this is empty."
     agreed.continuous_update = False
     agreed.observe(lambda ch: ab.set_permission(base, ch["new"]), names="value")
-    where = W.Text(placeholder="Constellation, e.g. Cassiopeia")
+    where = W.Text(value=", ".join(cfg.get("areas") or []), placeholder="Constellations, e.g. Cassiopeia, Cepheus")
+    where.continuous_update = False
     daily = W.BoundedIntText(value=cfg["daily"], min=1, max=ab.HARD_MAX, description="Pages a day")
-    daily.tooltip = f"At most {ab.HARD_MAX}. Each page is one request, {ab.DELAY_S:.0f} s apart."
+    daily.tooltip = f"At most {ab.HARD_MAX}. Each page or download is one request, {ab.DELAY_S:.0f} s apart."
+    nightly = W.Checkbox(value=bool(cfg.get("nightly")), description=f"Every night at {cfg.get('hour', 1)}:00",
+                         indent=False)
     test = W.Button(description="Test connection")
     go = W.Button(description="Sweep now")
     go.add_class("ic-run")
@@ -762,24 +770,56 @@ def _astrobin_box(ui, base):
         w.layout.width = "100%"
     running = {"on": False}
 
-    def save_daily(_=None):
+    def save_cfg(_=None):
         p = Path(base) / "config" / "astrobin.json"
         try:
             c = json.loads(p.read_text(encoding="utf-8"))
         except Exception:
             c = {}
-        c["daily"] = int(daily.value)
+        c.update(daily=int(daily.value), nightly=bool(nightly.value),
+                 areas=[a.strip() for a in where.value.split(",") if a.strip()])
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(c, indent=1), encoding="utf-8")
-    daily.observe(save_daily, names="value")
+    for w in (daily, nightly, where):
+        w.observe(save_cfg, names="value")
+
+    def say(t):
+        msg.value = f"<span class='ws-note'>{t}</span>"
+
+    def reports():
+        try:
+            return ui._reports_dir()
+        except Exception:
+            return None
+
+    def solve(path, hint):
+        return up.plate_solve(path, ui._api_key(), lambda m: None, cache_dir=Path(base) / "results" / "solved",
+                              hint=hint, scales_file=Path(base) / "config" / "plate_scales.json",
+                              index_dirs=ui._index_dirs())
+
+    def check(info):
+        meta = dict(id=info["id"], link=info["url"], title=info["title"], photographer=info["photographer"],
+                    tags=info["tags"], ra=info.get("ra"), dec=info.get("dec"), constellation=info.get("constellation"))
+        return swp.check_image(base, info["file"], meta, solve, ui.registry, progress=say)
+
+    def night_run():
+        out = []
+        for area in ab.settings(base).get("areas") or []:
+            if ab.Budget(base, ab.settings(base)).left() <= 0:
+                break
+            out.append(ab.sweep(base, area, progress=say, download=ab.downloader(base), check=check))
+        n, rows = swp.finish_day(base, reports())
+        out.append(f"{n} images checked today, {len(rows)} potential objects of interest. "
+                   f"Day list: Reports/Sweep/{_dt.date.today().isoformat()}/index.html")
+        return " ".join(out)
 
     def run(job):
         if running["on"]:
-            msg.value = "<span class='ws-note'>Already running</span>"
-            return
+            say("Already running")
+            return False
         if not ab.permission(base):
-            msg.value = "<span class='ws-note'>First fill in who at AstroBin agreed, and when (top box).</span>"
-            return
+            say("First fill in who at AstroBin agreed, and when (top box).")
+            return False
         running["on"] = True
         test.disabled = go.disabled = True
 
@@ -788,7 +828,7 @@ def _astrobin_box(ui, base):
                 out = job()
             except Exception as exc:
                 out = f"Stopped: {type(exc).__name__}: {exc}"
-            msg.value = f"<span class='ws-note'>{tidy(out)}</span>"
+            say(tidy(out))
             table.value = ab.queue_html(base)
             try:
                 ui._mine_list()
@@ -797,28 +837,44 @@ def _astrobin_box(ui, base):
             test.disabled = go.disabled = False
             running["on"] = False
         threading.Thread(target=work, daemon=True).start()
-
-    def say(t):
-        msg.value = f"<span class='ws-note'>{t}</span>"
+        return True
 
     def do_test(_):
-        out_dir = getattr(ui, "_reports_dir", lambda: None)()
+        out_dir = reports()
         out_dir = (out_dir / "astrobin-probe") if out_dir else None
+        area = (ab.settings(base).get("areas") or ["Cassiopeia"])[0]
         say("Testing: 2 requests, about 30 s...")
-        run(lambda: ab.probe(base, where.value.strip() or "Cassiopeia", out_dir=out_dir))
+        run(lambda: ab.probe(base, area, out_dir=out_dir))
 
     def do_sweep(_):
-        c = where.value.strip()
-        if not c:
-            say("Type a constellation first")
+        if not ab.settings(base).get("areas"):
+            say("Type at least one constellation first")
             return
-        say(f"Sweeping {c} slowly ({ab.DELAY_S:.0f} s between pages). You can keep working.")
-        run(lambda: ab.sweep(base, c, progress=say, download=ab.downloader(base)))
+        say(f"Sweeping slowly ({ab.DELAY_S:.0f} s between pages), then checking every image. You can keep working.")
+        run(night_run)
     test.on_click(do_test)
     go.on_click(do_sweep)
+
+    def clock():   # the nightly start, while Aletheia is running on the PC
+        while True:
+            _time.sleep(300)
+            try:
+                c = ab.settings(base)
+                st = ab.state(base)
+                today = _dt.date.today().isoformat()
+                if c.get("nightly") and _dt.datetime.now().hour == int(c.get("hour", 1)) \
+                        and st.get("night_run") != today and c.get("areas"):
+                    st["night_run"] = today
+                    ab.save_state(base, st)
+                    run(night_run)
+            except Exception:
+                pass
+    if not getattr(ui, "_ab_clock", None):
+        ui._ab_clock = threading.Thread(target=clock, daemon=True)
+        ui._ab_clock.start()
     btns = W.HBox([test, go])
     btns.layout.flex_flow, btns.layout.gap = "row wrap", "8px"
-    box = W.VBox([agreed, where, daily, btns, msg, table])
+    box = W.VBox([agreed, where, daily, nightly, btns, msg, table])
     box.add_class("ws-credit")
     return box
 
