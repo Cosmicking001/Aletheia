@@ -342,52 +342,53 @@ def _engine_job(job):
                 matched=len(m.stars))
 
 
-def run_engine(xy, paths, ra_deg, dec_deg, hint_radius_deg, scale_range=(0.1, MAX_SCALE), limit_s=SOLVE_LIMIT_S,
-               nstars=STARS):
-    """Runs astrometry.net on the nstars brightest star positions xy (pixels, 0-based, brightest first).
-    Returns (astropy WCS for 0-based pixels, logodds, number of matched stars) or None; TimeoutError when the
-    search takes longer than limit_s (the search is then really stopped, not left running).
-    The fit is a plain refined tangent-plane solution (sip_order 1): in tests, distortion terms fitted to the
-    10 to 60 matched stars bent the picture's edges by up to 20 arcsec instead of correcting them.
-    The WCS is in the FITS convention (pixels counted from 1, as the engine was given them), which is what
-    astropy expects in a header: astropy's all_pix2world(x, y, 0) adds the 1 itself."""
+def _start_engine(xy, paths, ra_deg, dec_deg, hint_radius_deg, scale_range, nstars):
+    """Starts one engine process; returns a handle for _poll_engine / _finish_engine / _kill_engine."""
     import json
     import subprocess
     import sys
     import tempfile
-    from astropy.io import fits
-    from astropy.wcs import WCS
     _engine()   # installs the engine the first time
     job = dict(stars=[[float(x) + 1.0, float(y) + 1.0] for x, y in np.asarray(xy, float)[:nstars]],
                paths=[str(Path(p).resolve()) for p in paths], ra=float(ra_deg or 0.0) % 360.0, dec=float(dec_deg or 0.0),
                rad=float(hint_radius_deg), lo=float(scale_range[0]), hi=float(scale_range[1]))
-    with tempfile.TemporaryDirectory() as td:
-        inp, out = Path(td) / "job.json", Path(td) / "result.json"
-        inp.write_text(json.dumps(job))
-        # Session 27c: polled every half second, so a Stop press ends the search at once
-        # (messages go to a file: a pipe that is not read while polling could fill and stall the engine)
-        errf = open(Path(td) / "err.txt", "w")
-        proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), str(inp), str(out)],
-                                stdout=subprocess.DEVNULL, stderr=errf, text=True)
-        t_run = time.time()
+    td = tempfile.TemporaryDirectory()
+    inp, out = Path(td.name) / "job.json", Path(td.name) / "result.json"
+    inp.write_text(json.dumps(job))
+    # messages go to a file: a pipe that is not read while polling could fill and stall the engine
+    errf = open(Path(td.name) / "err.txt", "w")
+    proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), str(inp), str(out)],
+                            stdout=subprocess.DEVNULL, stderr=errf, text=True)
+    return dict(proc=proc, td=td, out=out, errf=errf, t=time.time())
+
+
+def _kill_engine(h):
+    proc = h["proc"]
+    if proc.poll() is None:
+        proc.kill()
         try:
-            while proc.poll() is None:
-                if time.time() - t_run > limit_s:
-                    raise TimeoutError(f"no match within {limit_s:.0f} s")
-                tick()
-                time.sleep(0.5)
-        finally:
-            if proc.poll() is None:
-                proc.kill()
-                try:
-                    proc.wait(timeout=10)
-                except Exception:
-                    pass        # Session 27e: never wait on a process that does not go away
-            errf.close()
-        err = (Path(td) / "err.txt").read_text(errors="replace")
-        if not out.exists():
+            proc.wait(timeout=10)
+        except Exception:
+            pass        # Session 27e: never wait on a process that does not go away
+    try:
+        h["errf"].close()
+    except Exception:
+        pass
+
+
+def _finish_engine(h):
+    """(astropy WCS, logodds, matched) or None, for a finished engine process; cleans up."""
+    import json
+    from astropy.io import fits
+    from astropy.wcs import WCS
+    _kill_engine(h)
+    try:
+        err = (Path(h["td"].name) / "err.txt").read_text(errors="replace")
+        if not h["out"].exists():
             raise RuntimeError("the engine stopped: " + " ".join((err or "").split())[-160:])
-        res = json.loads(out.read_text())
+        res = json.loads(h["out"].read_text())
+    finally:
+        h["td"].cleanup()
     if not res:
         return None
     hdr = fits.Header()
@@ -398,6 +399,30 @@ def run_engine(xy, paths, ra_deg, dec_deg, hint_radius_deg, scale_range=(0.1, MA
         warnings.simplefilter("ignore")
         w = WCS(hdr, naxis=2)
     return w, res["logodds"], res["matched"]
+
+
+def run_engine(xy, paths, ra_deg, dec_deg, hint_radius_deg, scale_range=(0.1, MAX_SCALE), limit_s=SOLVE_LIMIT_S,
+               nstars=STARS):
+    """Runs astrometry.net on the nstars brightest star positions xy (pixels, 0-based, brightest first).
+    Returns (astropy WCS for 0-based pixels, logodds, number of matched stars) or None; TimeoutError when the
+    search takes longer than limit_s (the search is then really stopped, not left running).
+    The fit is a plain refined tangent-plane solution (sip_order 1): in tests, distortion terms fitted to the
+    10 to 60 matched stars bent the picture's edges by up to 20 arcsec instead of correcting them.
+    The WCS is in the FITS convention (pixels counted from 1, as the engine was given them), which is what
+    astropy expects in a header: astropy's all_pix2world(x, y, 0) adds the 1 itself."""
+    h = _start_engine(xy, paths, ra_deg, dec_deg, hint_radius_deg, scale_range, nstars)
+    try:
+        # Session 27c: polled every half second, so a Stop press ends the search at once
+        while h["proc"].poll() is None:
+            if time.time() - h["t"] > limit_s:
+                raise TimeoutError(f"no match within {limit_s:.0f} s")
+            tick()
+            time.sleep(0.5)
+    except BaseException:
+        _kill_engine(h)
+        h["td"].cleanup()
+        raise
+    return _finish_engine(h)
 
 
 def order_stages(field_arcmin=None):
@@ -552,45 +577,113 @@ def _batches(paths, limit_mb=SKY_BATCH_MB):
     return out
 
 
-def solve_sky(xy, shape, folder, progress=print, width_arcmin=None, limit_total_s=SKY_TOTAL_S):
-    """No position: the whole sky, group by group (only the group for the field size when it is known)."""
+def _sky_memory(path):
+    import json
+    try:
+        return json.loads(Path(path).read_text())
+    except Exception:
+        return {}
+
+
+def _sky_remember(path, key, group, width_arcmin):
+    import json
+    if not path:
+        return
+    try:
+        data = _sky_memory(path)
+        data[key] = dict(group=group, width=round(float(width_arcmin), 3))
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(json.dumps(data, indent=1))
+    except Exception:
+        pass
+
+
+def _workers():
+    import os
+    n = os.cpu_count() or 2
+    return max(1, min(3, n // 2))
+
+
+def solve_sky(xy, shape, folder, progress=print, width_arcmin=None, limit_total_s=SKY_TOTAL_S, memory_file=None,
+              workers=None):
+    """No position: the whole sky, group by group (only the group for the field size when it is known).
+    Session 32c: faster. (1) A picture of the same size as one solved before starts with that field size and
+    a tight scale range (one group, seconds). (2) The parts of a group are searched by several engine processes
+    at once (half the processor cores, at most 4); the first match stops the others."""
     if len(xy) < 8:
         raise RuntimeError(f"only {len(xy)} stars found in the image; the engine needs at least 8")
     folder, longest, t0 = Path(folder), float(max(shape)), time.time()
-    groups = list(SKY_GROUPS)
+    key = f"{shape[1]}x{shape[0]}"
+    mem = _sky_memory(memory_file).get(key) if memory_file else None
+    workers = workers or _workers()
+    plan = []          # (label, group, lo, hi)
+    by_name = {g[0]: g for g in SKY_GROUPS}
+
+    def rng(w_am):
+        return 0.85 * w_am * 60.0 / longest, 1.15 * w_am * 60.0 / longest
+
     if width_arcmin:
-        fit = [g for g in groups if g[2] * 0.8 <= width_arcmin <= g[3] * 1.25]
-        groups = fit or groups
+        fit = [g for g in SKY_GROUPS if g[2] * 0.8 <= width_arcmin <= g[3] * 1.25] or list(SKY_GROUPS)
+        plan += [(g[0], g) + rng(width_arcmin) for g in fit]
+    else:
+        if mem and mem.get("group") in by_name:          # same picture size as before: that field first
+            plan.append((by_name[mem["group"]][0] + " (as last time)", by_name[mem["group"]]) + rng(mem["width"]))
+        for g in SKY_GROUPS:
+            plan.append((g[0], g, 0.6 * g[2] * 60.0 / longest, min(MAX_SCALE, 1.6 * g[3] * 60.0 / longest)))
     tried, ran = [], False
-    for gi, (name, _files, fmin, fmax) in enumerate(groups, 1):
-        paths = [folder / n for _, n, _ in sky_files([(name, _files, fmin, fmax)])]
+    for gi, (label, g, lo, hi) in enumerate(plan, 1):
+        paths = [folder / n for _, n, _ in sky_files([g])]
         paths = [p for p in paths if p.exists() and p.stat().st_size % 2880 == 0]
         if not paths:
-            tried.append(f"{name} (not downloaded)")
+            tried.append(f"{label} (not downloaded)")
             continue
-        if width_arcmin:
-            lo, hi = 0.85 * width_arcmin * 60.0 / longest, 1.15 * width_arcmin * 60.0 / longest
-        else:
-            lo, hi = 0.6 * fmin * 60.0 / longest, min(MAX_SCALE, 1.6 * fmax * 60.0 / longest)
         batches = _batches(paths)
-        for bi, batch in enumerate(batches, 1):
-            if time.time() - t0 > limit_total_s:
-                tried.append(f"{name} (time up)")
-                break
-            progress(f"whole-sky solve on this computer, {name} (group {gi} of {len(groups)}, part {bi} of "
-                     f"{len(batches)}, {time.time() - t0:.0f} s so far)...")
-            try:
-                res = run_engine(xy, batch, None, None, -1.0, (lo, hi), SKY_RUN_S, 60)
-                ran = True
-            except TimeoutError:
-                ran = True
-                continue
-            if res is not None:
-                w, lo_, nm = res
-                return dict(wcs=w, logodds=lo_, matched=nm, stage=f"whole sky, {name}",
-                            seconds=round(time.time() - t0, 1))
-        else:
-            tried.append(name)
+        waiting, running, timed_out = list(enumerate(batches, 1)), [], False
+        progress(f"whole-sky solve on this computer: {label} (step {gi} of {len(plan)}, {len(batches)} parts, "
+                 f"{min(workers, len(batches))} at a time, {time.time() - t0:.0f} s so far)...")
+        try:
+            while waiting or running:
+                while waiting and len(running) < workers and time.time() - t0 < limit_total_s:
+                    bi, batch = waiting.pop(0)
+                    running.append((bi, _start_engine(xy, batch, None, None, -1.0, (lo, hi), 60)))
+                if not running:
+                    timed_out = True
+                    break
+                tick()
+                time.sleep(0.4)
+                for bi, h in list(running):
+                    if h["proc"].poll() is not None:
+                        running.remove((bi, h))
+                        ran = True
+                        try:
+                            res = _finish_engine(h)
+                        except Exception:
+                            res = None
+                        if res is not None:
+                            w, lo_, nm = res
+                            try:
+                                from astropy.wcs.utils import proj_plane_pixel_scales
+                                width = float(np.mean(proj_plane_pixel_scales(w))) * 3600 * longest / 60.0
+                            except Exception:
+                                width = 0.5 * (lo + hi) * longest / 60.0
+                            _sky_remember(memory_file, key, g[0], width)
+                            return dict(wcs=w, logodds=lo_, matched=nm, stage=f"whole sky, {g[0]}",
+                                        seconds=round(time.time() - t0, 1))
+                    elif time.time() - h["t"] > SKY_RUN_S:
+                        running.remove((bi, h))
+                        _kill_engine(h)
+                        h["td"].cleanup()
+                        ran = True
+                if time.time() - t0 > limit_total_s and not running:
+                    timed_out = True
+                    break
+        finally:
+            for _bi, h in running:
+                _kill_engine(h)
+                h["td"].cleanup()
+        tried.append(label + (" (time up)" if timed_out else ""))
+        if timed_out:
+            break
     exc = RuntimeError("no match on the whole sky with the index files on this computer (tried "
                        + ", ".join(tried) + ")")
     exc.engine_ran = ran

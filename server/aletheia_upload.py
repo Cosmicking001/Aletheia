@@ -632,7 +632,9 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
                 if ix.sky_ready(index_dirs[0]):
                     width_am = (max(disp.shape) * scale_guess / 60.0) if scale_guess else None
                     res = ix.solve_sky(find_stars(disp, nmax=200), disp.shape, index_dirs[0], progress,
-                                       width_arcmin=width_am if not scale_from_memory else None)
+                                       width_arcmin=width_am if not scale_from_memory else None,
+                                       memory_file=(Path(scales_file).with_name("sky_solves.json")
+                                                    if scales_file else None))
                     w, k = res["wcs"], 1
                     method = (f"astrometry.net engine on this computer, whole sky ({res['stage']}, "
                               f"{res['matched']} stars matched, {res['seconds']:.0f} s)")

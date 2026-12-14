@@ -1752,10 +1752,22 @@ class AletheiaApp:
         if self._sc_busy or self._sc_result is None:
             return
         self.status.value = "&nbsp;Drawing the central-star window..."
-        self.sc_body.value = "<div class='al-sc-n'>Reading Gaia and drawing...</div>"
-        html, _facts = stc.build(self._sc_result, chosen=int(self.sc_pick.value or 0))
+        chosen = int(self.sc_pick.value or 0)
+        # Session 32c: the window opens at once from Gaia on disk; the survey close-ups (internet) follow
+        html, facts = stc.build(self._sc_result, chosen=chosen, closeups=False)
+        self._sc_token = token = object()
         self.sc_body.value = html
-        self.status.value = "&nbsp;Central-star window ready."
+        self.status.value = "&nbsp;Central-star window ready (close-up images loading)."
+        if not facts:
+            return
+        import threading
+
+        def load():
+            b64, note = stc.closeup_for(facts[chosen], chosen=chosen)
+            if getattr(self, "_sc_token", None) is token:
+                self.sc_body.value = stc.with_closeup(self.sc_body.value, stc.closeup_block(b64, note))
+                self.status.value = "&nbsp;Central-star window ready."
+        threading.Thread(target=load, daemon=True).start()
 
     def _toggle_table(self):
         show = self.table.layout.display == "none"

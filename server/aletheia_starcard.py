@@ -124,6 +124,134 @@ def star_facts(cand, centre_ra, centre_dec, size_arcmin, local=None, apass=None)
     return facts
 
 
+V_EXP = (15.0, 20.0, 30.0)     # km/s: typical expansion speeds of planetary nebulae (low, typical, high)
+PC_PER_KMS_YR = 1.0227e-6      # 1 km/s for one year, in parsecs
+
+
+def _pa(ra0, dec0, ra1, dec1):
+    """Position angle (deg, east of north) from point 0 to point 1."""
+    d0, d1 = math.radians(dec0), math.radians(dec1)
+    dra = math.radians(ra1 - ra0)
+    y = math.sin(dra) * math.cos(d1)
+    x = math.cos(d0) * math.sin(d1) - math.sin(d0) * math.cos(d1) * math.cos(dra)
+    return (math.degrees(math.atan2(y, x)) + 360.0) % 360.0
+
+
+def _compass_word(pa):
+    return ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][int((pa + 22.5) // 45) % 8]
+
+
+def relation(f, cand, centre_ra, centre_dec, size_arcmin, local=None, field=None):
+    """How the star relates to the nebula: where it sits, how old the nebula would be, how the star moves
+    against its neighbours, whether Gaia's photometry is polluted by nebular light, close companions."""
+    r = {}
+    sep = xp.separation_deg(centre_ra, centre_dec, np.array([f["ra"]]), np.array([f["dec"]]))[0] * 3600
+    r["offset"] = float(sep)
+    r["pa"] = _pa(centre_ra, centre_dec, f["ra"], f["dec"]) if sep > 0.05 else None
+    if size_arcmin:
+        rad = 30.0 * float(size_arcmin)                 # nebula radius in arcsec
+        r["offset_frac"] = sep / rad if rad > 0 else None
+        if f.get("radius_pc"):
+            lo_v, mid_v, hi_v = V_EXP
+            rp = f["radius_pc"]
+            r["age_yr"] = (rp / (hi_v * PC_PER_KMS_YR), rp / (mid_v * PC_PER_KMS_YR), rp / (lo_v * PC_PER_KMS_YR))
+    if field and len(field.get("pmra", [])) and f.get("pmra") is not None and np.isfinite(f["pmra"]):
+        ok = np.isfinite(field["pmra"]) & np.isfinite(field["pmdec"])
+        if ok.sum() >= 10:
+            mra, mde = float(np.median(field["pmra"][ok])), float(np.median(field["pmdec"][ok]))
+            dra, dde = f["pmra"] - mra, f["pmdec"] - mde
+            r["rel_pm"] = math.hypot(dra, dde)
+            r["rel_pm_pa"] = (math.degrees(math.atan2(dra, dde)) + 360) % 360
+            r["field_pm"] = (mra, mde, int(ok.sum()))
+            if f.get("distance") and f["distance"].get("d"):
+                r["rel_v"] = 4.74047 * r["rel_pm"] / 1000.0 * f["distance"]["d"]
+    fl = int(f.get("flags") or 0)
+    r["excess"] = "high" if fl & xp.BPRP_EXCESS_HIGH else ("some" if fl & 0x10000000 else None)
+    if local and len(local.get("ra", [])):
+        d = xp.separation_deg(f["ra"], f["dec"], local["ra"], local["dec"]) * 3600
+        near = (d > 0.3) & (d < 3.0)
+        r["neighbours"] = [(float(d[i]), float(local["g"][i])) for i in np.where(near)[0]]
+    c = f.get("bp_rp")
+    r["hot_enough"] = (None if c is None else "yes" if c <= -0.2 else "possibly (if reddened by dust)" if c <= 0.5
+                       else "unlikely unless heavily reddened")
+    r["parts"] = cand.get("parts")
+    r["score"] = cand.get("score")
+    return r
+
+
+def relation_html(f):
+    r = f.get("rel") or {}
+    rows = []
+    if r.get("offset") is not None:
+        where = f"{r['offset']:.1f}\" from the nebula centre"
+        if r.get("pa") is not None:
+            where += f", towards the {_compass_word(r['pa'])} (PA {r['pa']:.0f}°)"
+        if r.get("offset_frac") is not None:
+            fr = r["offset_frac"]
+            where += (f"; {100 * fr:.0f}% of the radius: " + ("at the centre, as expected for the ionising star"
+                      if fr < 0.15 else "near the centre (old PNe often have a shifted star)" if fr < 0.4 else
+                      "well off-centre: less likely to be the central star unless the nebula is lopsided"))
+        rows.append(_row("Position in the nebula", where))
+    if r.get("hot_enough"):
+        rows.append(_row("Hot enough to light it?", f"{r['hot_enough']} (judged from the Gaia colour only; a "
+                         "nebula glows when its star is hotter than about 25,000 K)"))
+    if r.get("age_yr"):
+        a_lo, a_mid, a_hi = r["age_yr"]
+        rows.append(_row("Age of the nebula", f"about {a_mid:,.0f} years ({a_lo:,.0f} to {a_hi:,.0f}), if it "
+                         f"expands at {V_EXP[1]:.0f} km/s ({V_EXP[0]:.0f} to {V_EXP[2]:.0f}). PNe fade after "
+                         "roughly 20,000 to 50,000 years"))
+    if r.get("rel_pm") is not None:
+        txt = (f"{r['rel_pm']:.1f} mas/yr towards the {_compass_word(r['rel_pm_pa'])} (PA {r['rel_pm_pa']:.0f}°), "
+               f"against the median of {r['field_pm'][2]} stars around it")
+        if r.get("rel_v"):
+            txt += f"; about {r['rel_v']:.0f} km/s"
+        txt += (". If the nebula is brighter, flattened or open on that side, the star may be ploughing into the "
+                "gas between the stars (a common sign of an old PN)")
+        rows.append(_row("Motion against its neighbours", txt))
+    if r.get("excess"):
+        rows.append(_row("Gaia photometry", ("Gaia flags extra light in BP/RP (" + r["excess"] + "): often nebular "
+                         "emission lines or a close neighbour inside Gaia's measurement window. Supports a star "
+                         "sitting in bright nebulosity, but makes its colour less reliable")))
+    nb = r.get("neighbours")
+    if nb is not None:
+        rows.append(_row("Close companions", "none within 3\" in Gaia" if not nb else
+                         "; ".join(f"G {g:.1f} at {d:.1f}\"" for d, g in sorted(nb)[:4]) +
+                         " (a close pair can mean a binary central star, or blending)"))
+    if r.get("parts"):
+        p = r["parts"]
+        rows.append(_row("Why it ranks here", f"centrality {p.get('centrality', 0):.2f} x 0.5 + blueness "
+                         f"{p.get('blueness', 0):.2f} x 0.3 + white dwarf probability {p.get('p_wd', 0):.2f} x 0.2 "
+                         f"= score {r.get('score') or 0:.2f}"))
+    if not rows:
+        return ""
+    return "<div class='al-sc-h' style='margin-top:10px'>THE STAR AND THE NEBULA</div><table class='al-sc-t'>" + "".join(rows) + "</table>"
+
+
+def compare_html(facts, chosen):
+    """All candidates side by side."""
+    head = ("<tr><td class='al-sc-k'>#</td><td class='al-sc-k'>offset</td><td class='al-sc-k'>G</td>"
+            "<td class='al-sc-k'>BP-RP</td><td class='al-sc-k'>temperature (colour)</td><td class='al-sc-k'>distance</td>"
+            "<td class='al-sc-k'>M_G</td><td class='al-sc-k'>score</td></tr>")
+    rows = []
+    for i, f in enumerate(facts):
+        d = f.get("distance") or {}
+        t = f.get("teff_colour")
+        sc = (f.get("rel") or {}).get("score")
+        cells = [f"#{f.get('rank') or i + 1}",
+                 f"{f['offset']:.1f}\"" if f.get("offset") is not None else "-",
+                 f"{f['G']:.2f}" if f.get("G") is not None else "-",
+                 f"{f['bp_rp']:+.2f}" if f.get("bp_rp") is not None else "-",
+                 (("at least " if f.get("bp_rp") is not None and f["bp_rp"] <= 0 else "about ")
+                  + f"{round(t, -3):,.0f} K") if t else "-",
+                 f"{d['d']:,.0f} pc" if d.get("d") else "-",
+                 f"{f['abs_G']:+.1f}" if f.get("abs_G") is not None else "-",
+                 f"{sc:.2f}" if sc is not None else "-"]
+        style = " style='background:#1F2630;color:#E8A33D'" if i == chosen else ""
+        rows.append(f"<tr{style}>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
+    return ("<div class='al-sc-h' style='margin-top:10px'>ALL CANDIDATES</div><table class='al-sc-t'>" + head
+            + "".join(rows) + "</table>")
+
+
 def verdict(f):
     """Plain-language reading of where the star sits (a guide, not a classification)."""
     bits = []
@@ -454,17 +582,36 @@ STYLE = """<style>
 </style>"""
 
 
-def window_html(f, diagram_b64, spectrum_b64=None, source_note="", closeup_b64=None, closeup_note=""):
-    close = (f"<img style='width:100%;margin-top:6px' src='data:image/png;base64,{closeup_b64}'/>"
-             "<div class='al-sc-n'>Survey cutouts centred on the Gaia position (epoch 2016); a fast-moving star can "
-             "sit slightly off the cross in older images. A hot star looks blue-white in colour images and bright in "
-             "GALEX ultraviolet.</div>" if closeup_b64 else
-             f"<div class='al-sc-n'>No close-up image: {closeup_note or 'the survey sites did not answer'}.</div>")
+CLOSEUP_SLOT = "<!--al-closeup-->"
+CLOSEUP_LOADING = (CLOSEUP_SLOT + "<div class='al-sc-n' style='padding:18px 0'>Loading close-up images of the star "
+                   "from the surveys...</div>" + CLOSEUP_SLOT)
+
+
+def closeup_block(closeup_b64=None, closeup_note=""):
+    return (f"<img style='width:100%;margin-top:6px' src='data:image/png;base64,{closeup_b64}'/>"
+            "<div class='al-sc-n'>Survey cutouts centred on the Gaia position (epoch 2016); a fast-moving star can "
+            "sit slightly off the cross in older images. A hot star looks blue-white in colour images and bright in "
+            "GALEX ultraviolet.</div>" if closeup_b64 else
+            f"<div class='al-sc-n'>No close-up image: {closeup_note or 'the survey sites did not answer'}.</div>")
+
+
+def with_closeup(html, block):
+    """Puts the close-up block into a window built without it."""
+    a = html.find(CLOSEUP_SLOT)
+    b = html.find(CLOSEUP_SLOT, a + 1)
+    if a < 0 or b < 0:
+        return html
+    return html[:a] + block + html[b + len(CLOSEUP_SLOT):]
+
+
+def window_html(f, diagram_b64, spectrum_b64=None, source_note="", closeup_b64=None, closeup_note="",
+                facts=None, chosen=0, closeup_pending=False):
+    close = CLOSEUP_LOADING if closeup_pending else closeup_block(closeup_b64, closeup_note)
     img = f"<img style='width:100%;margin-top:6px' src='data:image/png;base64,{diagram_b64}'/>" if diagram_b64 else ""
     sp = (f"<img style='width:100%;margin-top:6px' src='data:image/png;base64,{spectrum_b64}'/>" if spectrum_b64 else
           "<div class='al-sc-n'>No Gaia spectrum for this star in your files (the spectrum files you have cover "
           "stars brighter than about G 13.5).</div>")
-    return (STYLE + facts_html(f) + close + img + sp +
+    return (STYLE + facts_html(f) + close + relation_html(f) + img + sp + (compare_html(facts, chosen) if facts and len(facts) > 1 else "") +
             "<div class='al-sc-n'>Stars: " + (source_note or "Gaia") + ". Temperatures from colour are lower limits "
             "(dust reddens); distances are 1/parallax with a range from the parallax quality tier unless "
             "Bailer-Jones et al. (2021) is given. Reference curves are approximate. Candidate status only: this is "
@@ -472,8 +619,31 @@ def window_html(f, diagram_b64, spectrum_b64=None, source_note="", closeup_b64=N
             "(Pleiades Astrophoto, https://pixinsight.com/); Gaia data ESA/Gaia/DPAC.</div>")
 
 
-def build(result, chosen=0, top=5, cat=None, fetcher=None):
-    """(html, facts list) for the window from an analysis result (aletheia_app.analyse)."""
+_AREA_CACHE = {}
+
+
+def _area_stars(cat, ra, dec, radius_deg):
+    """Local Gaia (search area and 15' field) and APASS for one nebula, read once and kept."""
+    key = (round(ra, 6), round(dec, 6), round(radius_deg, 6))
+    if key not in _AREA_CACHE:
+        local = field = apass = None
+        if cat.has_gaia:
+            local = cat.gaia(ra, dec, radius_deg + 2 / 3600)
+            field = cat.gaia(ra, dec, FIELD_RADIUS_DEG, g_max=20.5)
+            try:
+                apass = cat.apass(ra, dec, radius_deg + 2 / 3600) if cat.apass_files else None
+            except Exception:
+                apass = None
+        if len(_AREA_CACHE) > 20:
+            _AREA_CACHE.clear()
+        _AREA_CACHE[key] = (local, field, apass)
+    return _AREA_CACHE[key]
+
+
+def build(result, chosen=0, top=5, cat=None, fetcher=None, closeups=True):
+    """(html, facts list) for the window from an analysis result (aletheia_app.analyse).
+    closeups=False: the window comes back at once with a 'loading' slot; fill it with
+    with_closeup(html, closeup_for(facts[chosen])) when the survey images have arrived."""
     cat = cat or xp.catalogues()
     cs = (result.get("cspn") or {})
     stars = cs.get("stars", [])[:top]
@@ -482,15 +652,12 @@ def build(result, chosen=0, top=5, cat=None, fetcher=None):
     c = result["coord"]
     size = result.get("size_arcmin") or result.get("size")
     radius_deg = (cs.get("radius") or 60.0) / 3600.0
-    local = field = apass = None
-    if cat.has_gaia:
-        local = cat.gaia(c.ra.deg, c.dec.deg, radius_deg + 2 / 3600)
-        field = cat.gaia(c.ra.deg, c.dec.deg, FIELD_RADIUS_DEG, g_max=20.5)
-        try:
-            apass = cat.apass(c.ra.deg, c.dec.deg, radius_deg + 2 / 3600) if cat.apass_files else None
-        except Exception:
-            apass = None
-    facts = [star_facts(s, c.ra.deg, c.dec.deg, size, local, apass) for s in stars]
+    local, field, apass = _area_stars(cat, c.ra.deg, c.dec.deg, radius_deg)
+    facts = []
+    for st in stars:
+        f = star_facts(st, c.ra.deg, c.dec.deg, size, local, apass)
+        f["rel"] = relation(f, st, c.ra.deg, c.dec.deg, size, local, field)
+        facts.append(f)
     chosen = max(0, min(chosen, len(facts) - 1))
     spec = None
     if cat.spectra_files:
@@ -501,11 +668,20 @@ def build(result, chosen=0, top=5, cat=None, fetcher=None):
     diag = diagram_png(field, local, facts, chosen)
     note = cat.describe() if cat.has_gaia else "Gaia DR3 via VizieR (no local Gaia files found)"
     close_b64, close_note = None, ""
+    if closeups:
+        close_b64, close_note = closeup_for(facts[chosen], fetcher, chosen)
+    html = window_html(facts[chosen], diag, spectrum_png(spec) if spec else None, note, close_b64, close_note,
+                       facts=facts, chosen=chosen, closeup_pending=not closeups)
+    return html, facts
+
+
+def closeup_for(f, fetcher=None, chosen=0):
+    """(png base64 or None, note) for one star's close-up panels."""
     try:
-        imgs = closeup_images(facts[chosen]["ra"], facts[chosen]["dec"], fetcher)
-        close_b64 = closeup_png(imgs, f"#{facts[chosen].get('rank') or chosen + 1}")
-        if close_b64 is None:
-            close_note = "; ".join(imgs.get("errors", [])[:2]) or "no survey covers this star"
+        imgs = closeup_images(f["ra"], f["dec"], fetcher)
+        b64 = closeup_png(imgs, f"#{f.get('rank') or chosen + 1}")
+        if b64 is None:
+            return None, "; ".join(imgs.get("errors", [])[:2]) or "no survey covers this star"
+        return b64, ""
     except Exception as exc:
-        close_note = " ".join(str(exc).split())[:100]
-    return window_html(facts[chosen], diag, spectrum_png(spec) if spec else None, note, close_b64, close_note), facts
+        return None, " ".join(str(exc).split())[:100]
