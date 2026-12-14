@@ -21,11 +21,18 @@ cp $APP/update.sh /usr/local/bin/aletheia-update && chmod 755 /usr/local/bin/ale
 if ! command -v astap_cli >/dev/null; then apt-get install -y -q astap-cli || true; fi
 if ! ls /opt/astap/d50_* >/dev/null 2>&1 && ! ls /opt/astap/d80_* >/dev/null 2>&1; then
   echo "downloading the ASTAP star database (about 900 MB, once)..."
-  DB=$(mktemp -d)
-  if curl -fL --retry 3 -o "$DB/d50.deb" "https://sourceforge.net/projects/astap-program/files/star_databases/d50_star_database.deb/download"; then
-    dpkg -i "$DB/d50.deb" || true
-  fi
-  rm -f "$DB/d50.deb"
+  # Session 32: kept in a fixed place so a stopped download carries on from where it stopped next time;
+  # a download that stalls (under 5 kB/s for a minute) is restarted from where it got to, up to 30 times.
+  DB=/opt/aletheia/downloads; mkdir -p $DB
+  URL="https://sourceforge.net/projects/astap-program/files/star_databases/d50_star_database.deb/download"
+  for i in $(seq 1 30); do
+    if curl -fL -C - --speed-limit 5000 --speed-time 60 -o "$DB/d50.deb" "$URL"; then
+      if dpkg -i "$DB/d50.deb"; then rm -f "$DB/d50.deb"; fi
+      break
+    fi
+    echo "(download paused or slow; carrying on from where it stopped, attempt $i of 30)"
+    sleep 5
+  done
 fi
 systemctl restart aletheia.service
 echo "updated; the page restarts in a few seconds (the previous version is kept in $APP.old)"
