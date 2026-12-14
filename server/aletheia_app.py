@@ -2107,6 +2107,14 @@ class AletheiaApp:
         return os.environ.get("ASTROMETRY_NET_API_KEY") or None   # web edition: a server secret
 
     # ----------------------------------------------------------------- Session 33b: one folder for your results
+    def _credit_line(self):
+        """Session 35: the credit line for the solved image (photographer, link, permission), or ''."""
+        try:
+            import aletheia_credits as cr
+            return cr.line(cr.get(self.base, Path(self.mine_sol["path"]).name)) if self.mine_sol else ""
+        except Exception:
+            return ""
+
     def _reports_dir(self):
         """Where finished reports, packs and cutouts are copied so you can find them in Windows:
         config/reports_folder.txt if set, else E:\\Document aletheia\\Reports when that drive folder exists."""
@@ -2925,7 +2933,8 @@ class AletheiaApp:
         self.status.value = "&nbsp;Writing the candidate report..."
         name = r["desc"]["pn_g"].replace(" ", "")
         mine = dict(sol=self.mine_sol, points=self.mine_points, known=self.mine_known,
-                    circle=self.mine_circle, measure=self._measure_here(r)) if self.mine_sol else None
+                    circle=self.mine_circle, measure=self._measure_here(r),
+                    credit_line=self._credit_line()) if self.mine_sol else None
         out = rp.build_report(self.base / "results" / "reports" / f"{name}.pdf", r, self.card, self.panel,
                               self.diffs, self.fov, summary_lines(r), RANK_ACCURACY, user_image=mine)
         where = self._export(out["path"]) if offer else None
@@ -2967,6 +2976,8 @@ class AletheiaApp:
             return
         r = self.result
         st = self._pack_settings()
+        if self._credit_line():   # Session 35: the photographer goes into the dossier and the emails
+            st = dict(st, image_credit=self._credit_line())
         name = r["desc"]["pn_g"].replace(" ", "")
         folder = self.base / "results" / "packs" / f"{name}_pack"
         self._busy = True

@@ -339,6 +339,9 @@ CSS = r"""<style>
 .aletheia.ws .ws-seg button.mod-info { background:rgba(0,0,0,.28) !important; box-shadow:inset 0 1px 3px rgba(0,0,0,.5) !important; }
 .aletheia.ws.night .ws-tools button, .aletheia.ws.night .ws-acts button { background:#1A0707 !important; border-color:#3A1212 !important; box-shadow:none !important; }
 .aletheia.ws.night .ws-tools button.ws-primary, .aletheia.ws.night .ws-acts button.ws-primary { background:#8E3330 !important; color:#0B0303 !important; }
+.aletheia.ws .ws-credit { gap:6px; flex:none !important; height:auto !important; overflow:visible !important; }
+.aletheia.ws .ws-credit > * { flex:none !important; }
+.aletheia.ws .ws-note { color:var(--ink3); font:12px var(--wui); }
 /* survey grid: tiles as cards, a clear empty state */
 .aletheia.ws .al-grid { padding:12px; }
 .aletheia.ws .al-grid > .widget-html, .aletheia.ws .al-grid > .widget-vbox { background:var(--pane); border:1px solid var(--line);
@@ -592,9 +595,11 @@ def apply(ui, base, extra_panels=()):
     # --- explorer (left), with vertical tabs: Workspace / Options / Data
     ui.mine_hint.placeholder = "Rough position (optional)"
     ui.mine_width.placeholder = "Image width, e.g. 0.5 deg (optional)"
+    credit = _credit_box(ui, base)
     workspace = W.VBox([
         _h("Images", "image"), ui.mine_uploader, ui.mine_files,
         ui.mine_hint, ui.mine_width,
+        _h("Image credit", "report"), credit,
         _h("Steps", "known"), ui.pipe])
     workspace.add_class("ws-pane-in")
     try:
@@ -730,6 +735,46 @@ def apply(ui, base, extra_panels=()):
     mode("image")
     ui._pipe_refresh()
     return ui
+
+
+def _credit_box(ui, base):
+    """Session 35: who took the chosen image. Saved per image in data/image_credits.json and used in the
+    report, the dossier and the draft emails."""
+    import aletheia_credits as cr
+    who = W.Text(placeholder="Photographer (as they want to be credited)")
+    link = W.Text(placeholder="Link to the original (AstroBin, website)")
+    perm = W.Dropdown(options=[""] + cr.PERMISSION, value="")
+    perm.tooltip = "Has the photographer agreed to their image being used for this discovery?"
+    note = W.HTML()
+    for w in (who, link, perm):
+        w.layout.width = "100%"
+    state = {"busy": False}
+
+    def current():
+        return str(ui.mine_files.value or "")
+
+    def show(_=None):
+        state["busy"] = True
+        rec = cr.get(base, current())
+        who.value, link.value = rec.get("photographer", ""), rec.get("link", "")
+        perm.value = rec.get("permission", "") if rec.get("permission", "") in perm.options else ""
+        note.value = ""
+        state["busy"] = False
+
+    def save(_=None):
+        if state["busy"] or not current():
+            return
+        cr.put(base, current(), photographer=who.value, link=link.value, permission=perm.value)
+        note.value = "<span class='ws-note'>Saved for this image</span>" if (who.value or link.value) else ""
+    ui.mine_files.observe(show, names="value")
+    who.observe(save, names="value")
+    link.observe(save, names="value")
+    perm.observe(save, names="value")
+    who.continuous_update = link.continuous_update = False
+    show()
+    box = W.VBox([who, link, perm, note])
+    box.add_class("ws-credit")
+    return box
 
 
 def progress_liquid(a, b, step=""):

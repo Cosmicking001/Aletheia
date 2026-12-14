@@ -96,7 +96,9 @@ def dossier_lines(result, card_lines, star_lines, summary, settings, circle, sur
     if settings.get("telescope"):
         out.append(f"Discovery image:   {settings['telescope']}")
     if user_image_name:
-        out.append(f"Your image:        {user_image_name} (plate solved; shown in the report)")
+        out.append(f"Discovery image:   {user_image_name} (plate solved, shown in the report)")
+    if settings.get("image_credit"):   # Session 35: the photographer is always named
+        out.append(f"Image credit:      {settings['image_credit']}")
     if measure:
         import aletheia_measure as me
         out += ["", "MEASURED ON YOUR IMAGE", "-" * 60] + me.text_lines(measure)
@@ -187,6 +189,8 @@ def email_pascal(result, settings, circle, card_best=None, measure=None, visibil
              f"Discoverers: {settings.get('discoverers') or '[names]'}"]
     if settings.get("telescope"):
         lines.append(f"Discovery image: {settings['telescope']}")
+    if settings.get("image_credit"):
+        lines.append(settings["image_credit"].replace("Image: ", "Image credit: ", 1))
     lines += ["",
               "I attach a short report with survey images of the field, the catalogue checks and a list of "
               "possible central stars from Gaia DR3." + _survey_sentence(visibility)
@@ -214,7 +218,8 @@ def email_hash(result, settings, circle, measure=None):
              "",
              f"Position (J2000): RA {d['ra_hms']}, Dec {d['dec_dms']} ({d['pn_g']})",
              f"Apparent size: {_size_text(result, circle, measure)}",
-             f"Discoverers: {settings.get('discoverers') or '[names]'}",
+             f"Discoverers: {settings.get('discoverers') or '[names]'}"] + \
+            ([settings["image_credit"].replace("Image: ", "Image credit: ", 1)] if settings.get("image_credit") else []) + [
              "",
              "The attached report shows the survey images, our catalogue checks, the possible central stars from "
              "Gaia DR3 and a cautious evidence scorecard. We do not have a spectrum yet. If the object looks "
