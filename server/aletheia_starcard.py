@@ -301,6 +301,14 @@ def closeup_images(ra, dec, fetcher=None):
     key = (round(ra, 6), round(dec, 6))
     if key in _CLOSEUP_CACHE:
         return _CLOSEUP_CACHE[key]
+    if fetcher is None:
+        try:   # no point waiting on four surveys when no CDS site answers
+            import aletheia_mirrors as mr
+            if mr.light()[1] == "CDS DOWN":
+                return dict(close=None, context=None, survey=None, uv=None, uv_survey=UV_SURVEY[1],
+                            errors=["the CDS image sites are not answering right now"])
+        except Exception:
+            pass
     from concurrent.futures import ThreadPoolExecutor
     out = dict(close=None, context=None, survey=None, uv=None, uv_survey=UV_SURVEY[1], errors=[])
 
