@@ -276,11 +276,20 @@ def start(base=BASE, show=True, **app_kwargs):
     bridge = _bridge_class()(ui.callbacks)
     ui.bridge = bridge
     panel = data_panel(base, ui)
-    ui.ui.children = tuple(ui.ui.children) + (panel, bridge)
+    try:   # Session 33: the workspace screen (the old layout stays as the fallback)
+        import aletheia_workspace as ws
+        ws.apply(ui, base, extra_panels=[panel])
+        ui.ui.children = tuple(ui.ui.children) + (bridge,)
+    except Exception as exc:
+        hl.log_problem("server: workspace", exc)
+        ui.ui.children = tuple(ui.ui.children) + (panel, bridge)
     if show:
         from IPython.display import HTML, display
-        display(HTML("<style>body, .jp-Notebook, #rendered_cells, .voila-container { background:#0A0B0C !important; }"
-                     ".jp-OutputArea-output { background:transparent !important; }</style>"))
+        display(HTML("<style>body, .jp-Notebook, #rendered_cells, .voila-container { background:#1A1B1D !important; }"
+                     ".jp-OutputArea-output { background:transparent !important; }"
+                     "body { margin:0 !important; overflow:hidden; } .voila-container, #rendered_cells, .jp-Cell, "
+                     ".jp-OutputArea, .jp-OutputArea-child, .jp-OutputArea-output { padding:0 !important; margin:0 !important; "
+                     "max-width:none !important; } .jp-OutputPrompt { display:none !important; }</style>"))
         display(ui.ui)
     try:
         (base / "results" / "page_opens.log").open("a").write(f"{dt.datetime.now():%Y-%m-%d %H:%M:%S} "

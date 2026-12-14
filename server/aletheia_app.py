@@ -1,3 +1,4 @@
+import re
 """
 aletheia_app: one command + first working interface (Session 8)
 
@@ -914,6 +915,17 @@ def pipeline_html(states):
             + "".join(out) + "</div>")
 
 
+def _plain_error(text):
+    """Session 33: a raw network error becomes a line that names the problem and the recovery."""
+    t = str(text)
+    low = t.lower()
+    if any(k in low for k in ("httpsconnectionpool", "max retries", "capabilities endpoint", "unable to access",
+                              "connection refused", "timed out", "name or service not known")):
+        head = t.split(":")[0] if ":" in t else "Check"
+        return f"{head}: catalogues not reachable (CDS down or no internet). Press Analyse to try again."
+    return t
+
+
 def result_cards_html(r, fov, auto, note, card_html, cspn_part):
     """Session 19: the results as cards. Identity first (known or not, exact name and status), then position,
     look-alikes, the evidence scorecard and the central star. The content is the same as before, only grouped."""
@@ -926,7 +938,9 @@ def result_cards_html(r, fov, auto, note, card_html, cspn_part):
     lines = summary_lines(r)
     alike = [x for x in lines if x.startswith(("Imposter flags", "Variable stars"))]
     ident = [x for x in lines if x not in alike]
-    head = _esc(title) if title else f"Uncatalogued position {d['pn_g']}"
+    head = _esc(title) if title else (f"Not yet checked: {d['pn_g']}" if verdict.startswith("NOT CHECKED")
+                                      else f"Uncatalogued position {d['pn_g']}")
+    ident = [_plain_error(x) for x in ident]
     near = None if title else xm.nearest_known(k)
     if near and not verdict.startswith("NOT CHECKED"):   # Session 19b: outside, but close to a known nebula
         head = f"Uncatalogued point near {_esc(near['name'])} ({_esc(near['cls'])})"
@@ -934,7 +948,7 @@ def result_cards_html(r, fov, auto, note, card_html, cspn_part):
         ident = [f"Nearest known object: {near['text']}"] + ([xm.quote_entry(near["entry"])] if near["entry"] else []) \
             + ident
     cards = [
-        f"<div class='al-card wide'><h4>Identity</h4><div class='al-title'>{head}</div>"
+        f"<div class='al-card wide'><div class='al-title'>{head}</div>"
         f"<span class='al-badge' style='background:{colour}22;color:{colour};border:1px solid {colour}'>{words}</span>"
         + "".join(f"<div>{_esc(x)}</div>" for x in ident) + "</div>",
         f"<div class='al-card'><h4>Position</h4>{d['pn_g']}<br>RA {d['ra_hms']} &nbsp; Dec {d['dec_dms']}<br>"
@@ -1538,6 +1552,7 @@ class AletheiaApp:
             try:
                 self.card = sc.build_scorecard(self.result, self.panel, self.diffs, self.fov)
                 card_html = sc.scorecard_html(self.card)
+                card_html = re.sub(r"NOT CHECKED \(Unable to access[^)<]*\)?", "not checked (catalogues not reachable)", card_html)
             except Exception as exc:  # the scorecard must never block the rest of the screen
                 hl.log_problem("scorecard", exc)
                 self.card, card_html = None, f"<br><span style='color:#E8A33D'>Scorecard failed: {exc}</span>"
@@ -1676,7 +1691,7 @@ class AletheiaApp:
             tb.on_click(self._safe(lambda _b, k=key: self._activate(k)))
             self.thumbs[key] = th
             strip.append(W.VBox([th, tb], layout=W.Layout(min_width=f"{self.THUMB + 6}px")))
-        self.grid.children = cells or [W.HTML("Tick a survey on the left, or press Show all.")]
+        self.grid.children = cells or [W.HTML("Tick surveys under Choose surveys (right), or press Show all.")]
         self._live_ready = False  # ticks changed: Live sky must be redrawn when next shown
         if getattr(self, "current_view", None) == "live" and self.result is not None:
             self._render_live()
@@ -1727,7 +1742,7 @@ class AletheiaApp:
         stars = (result.get("cspn") or {}).get("stars", [])[:5]
         self._sc_result = result
         c = result["coord"]
-        self.sc_title.value = (f"<span class='al-sc-h'>CENTRAL STAR · RA {c.ra.deg:.5f} Dec {c.dec.deg:+.5f}"
+        self.sc_title.value = (f"<span class='al-sc-h'>Central star · RA {c.ra.deg:.5f} Dec {c.dec.deg:+.5f}"
                                + (f" · nebula {result['size']:g}'" if result.get("size") else "") + "</span>")
         opts = []
         for st in stars:
@@ -1806,7 +1821,7 @@ class AletheiaApp:
         self.live_out.clear_output(wait=True)
         with self.live_out:
             if not layers:
-                print("Tick at least one survey on the left (H-alpha minus r is in the Processing view).")
+                print("Tick at least one survey under Choose surveys (right) (H-alpha minus r is in the Processing view).")
                 return
             start = next((i for i, L in enumerate(layers) if L["key"] == start_key), 0)
             stars = (self.result.get("cspn") or {}).get("stars", [])[:5] if self.show_marks.value else []

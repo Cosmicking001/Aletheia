@@ -1,0 +1,710 @@
+"""
+aletheia_workspace: the workspace screen (Session 33).
+
+A PixInsight-style workstation around the same engine and the same controls:
+  menu bar (menus, service lights) / toolbar (go-to field, tools with Aletheia's own icons, Run all, views,
+  Night) / explorer on the left (images, rough position and width, the steps) with vertical tabs for
+  Workspace, Options and Data / the work window in the middle (your image, or the field: live sky, survey
+  grid, processing) / the inspector on the right (verdict, actions, surveys) / a status bar.
+
+Every button here is the app's own button (so every handler, every disabled state and every progress label
+keeps working); this module only places them, names them shortly, gives them icons and a new skin. The
+menus and keyboard shortcuts press the same buttons. Night mode turns the whole screen, images included, red.
+"""
+import ipywidgets as W
+
+import aletheia_app as app_mod
+
+# ------------------------------------------------------------------------------------------- icons
+# Aletheia's own line icons, 20 x 20, drawn for these tools (1.5 px stroke, round ends).
+ICONS = {
+    "solve": '<rect x="2.5" y="2.5" width="15" height="15" rx="1"/><path d="M10 2.5v3M10 14.5v3M2.5 10h3M14.5 10h3"/>'
+             '<path d="M7.2 12.6 10 7.4l2.8 5.2z"/>',
+    "known": '<path d="M3.5 3.5h7M3.5 7h7M3.5 10.5h4M3.5 14h4"/><circle cx="12.5" cy="12" r="3.6"/><path d="m15.2 14.7 2.3 2.3"/>',
+    "surveys": '<rect x="2.5" y="6.5" width="10" height="10" rx=".8"/><path d="M5.5 6.5V3.5h10v10h-3"/>',
+    "measure": '<ellipse cx="10" cy="9" rx="6.5" ry="4.2" transform="rotate(-20 10 9)"/><path d="M2.5 17h15M2.5 15.5v3M17.5 15.5v3"/>',
+    "compare": '<rect x="2.5" y="4.5" width="15" height="11" rx=".8"/><path d="M10 2.5v15"/><path d="m5 10 2-1.6v3.2zM15 10l-2-1.6v3.2z"/>',
+    "stars": '<path d="M8 2.5 9.3 6.7 13.5 8 9.3 9.3 8 13.5 6.7 9.3 2.5 8l4.2-1.3z"/>'
+             '<path d="M11.5 17.5c1-2.5 1.6-2.5 2.2 0s1.2-6 1.8-6 1 5 2 6"/>',
+    "pack": '<path d="M2.5 6.5h15v10.5h-15z"/><path d="M1.8 3.5h16.4v3H1.8z"/><path d="M8 10h4"/>',
+    "report": '<path d="M4.5 2.5h7.5l3.5 3.5v11.5h-11z"/><path d="M12 2.5V6h3.5"/><path d="M7 14.5v-2.5M10 14.5V10M13 14.5v-3.5"/>',
+    "run": '<path d="M6 4.2v11.6L15.5 10z" fill="#000" stroke="none"/>',
+    "stop": '<rect x="5" y="5" width="10" height="10" fill="#000" stroke="none"/>',
+    "goto": '<circle cx="10" cy="10" r="5.5"/><path d="M10 1.5v4M10 14.5v4M1.5 10h4M14.5 10h4"/>',
+    "night": '<path d="M15.8 12.6A6.5 6.5 0 0 1 7.4 4.2a6.5 6.5 0 1 0 8.4 8.4z"/>',
+    "cspn": '<path d="m10 4.5 5.5 5.5-5.5 5.5L4.5 10z"/><circle cx="10" cy="10" r="1.3" fill="#000"/>'
+            '<path d="M10 1.5v1.5M10 17v1.5M1.5 10H3M17 10h1.5"/>',
+    "image": '<rect x="2.5" y="3.5" width="15" height="13" rx=".8"/><circle cx="7" cy="8" r="1.1" fill="#000"/>'
+             '<circle cx="12.5" cy="12" r=".9" fill="#000"/><circle cx="14" cy="6.5" r=".6" fill="#000"/>',
+    "field": '<circle cx="10" cy="10" r="7.5"/><path d="M2.5 10h15M10 2.5c-3 3.5-3 11.5 0 15M10 2.5c3 3.5 3 11.5 0 15"/>',
+    "grid": '<rect x="2.5" y="2.5" width="6" height="6"/><rect x="11.5" y="2.5" width="6" height="6"/>'
+            '<rect x="2.5" y="11.5" width="6" height="6"/><rect x="11.5" y="11.5" width="6" height="6"/>',
+    "sliders": '<path d="M4 3v14M10 3v14M16 3v14"/><rect x="2.5" y="11" width="3" height="3" fill="#000"/>'
+               '<rect x="8.5" y="5" width="3" height="3" fill="#000"/><rect x="14.5" y="9" width="3" height="3" fill="#000"/>',
+    "table": '<rect x="2.5" y="3.5" width="15" height="13"/><path d="M2.5 7.5h15M2.5 11.5h15M8 3.5v13"/>',
+    "download": '<path d="M10 3v10M6 9.5l4 4 4-4"/><path d="M3.5 15.5v2h13v-2"/>',
+    "refresh": '<path d="M16 10a6 6 0 1 1-1.8-4.3"/><path d="M16.5 3v4h-4"/>',
+    "health": '<path d="M2.5 10h3.5l2-5 4 10 2-5h3.5"/>',
+    "library": '<path d="M3.5 3v14M7 3v14"/><path d="m10.5 3.6 3.4-.9 3.6 13.7-3.4.9z"/>',
+    "analyse": '<circle cx="8.5" cy="8.5" r="5.5"/><path d="m12.5 12.5 5 5"/><path d="M8.5 6v5M6 8.5h5"/>',
+    "options": '<circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2'
+               'M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6"/>',
+}
+
+
+def _icon_uri(name):
+    import urllib.parse
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="#000" stroke-width="1.5" '
+           'stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + "</svg>")
+    return "data:image/svg+xml," + urllib.parse.quote(svg)
+
+
+def icon_css():
+    rules = []
+    for n in ICONS:
+        rules.append(f".aletheia.ws .ic-{n}::before{{-webkit-mask-image:url(\"{_icon_uri(n)}\");"
+                     f"mask-image:url(\"{_icon_uri(n)}\")}}")
+    return "\n".join(rules)
+
+
+def icon_svg(name, size=16):
+    return (f'<svg width="{size}" height="{size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" '
+            f'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+            + ICONS[name].replace('fill="#000"', 'fill="currentColor"') + "</svg>")
+
+
+# ------------------------------------------------------------------------------------------- the skin
+CSS = r"""<style>
+/* Session 33: the workspace (PixInsight grammar, cleaner). Overrides the Session 28 skin inside .ws. */
+.aletheia.ws { --ws:#1A1B1D; --bar:#202225; --pane:#232528; --raise:#2B2E32; --hover:#30343A; --line:#36393E;
+  --line2:#43474D; --ink:#F3F3F3; --ink2:#C6CACF; --ink3:#9A9FA5; --gold:#E2A23B; --sel:#35506E; --selink:#DCE8F5;
+  --green:#8CC38A; --rust:#E07A5F; --img:#0B0B0C;
+  --wui:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --wnum:"Cascadia Mono","Cascadia Code",Consolas,"SF Mono",Menlo,monospace;
+  background:var(--ws) !important; color:var(--ink); border:0 !important; padding:0 !important;
+  height:100vh; overflow:hidden; display:flex !important; flex-direction:column !important;
+  -webkit-font-smoothing:auto; text-rendering:geometricPrecision; color-scheme:dark; }
+.aletheia.ws.night { --ws:#0B0303; --bar:#0F0404; --pane:#120505; --raise:#180707; --hover:#1F0909; --line:#2C0D0D;
+  --line2:#3A1212; --ink:#D9534D; --ink2:#B2433E; --ink3:#86322E; --gold:#D9534D; --sel:#3A1212; --selink:#E0605A;
+  --green:#B2433E; --rust:#E0605A; --img:#050000; }
+.aletheia.ws, .aletheia.ws *:not(canvas) { font-family:var(--wui) !important; letter-spacing:0 !important; }
+.aletheia.ws .al-mono, .aletheia.ws .al-mono *, .aletheia.ws code, .aletheia.ws pre, .aletheia.ws .n,
+.aletheia.ws input, .aletheia.ws select, .aletheia.ws textarea { font-family:var(--wnum) !important; font-variant-numeric:tabular-nums; }
+.aletheia.ws .widget-html-content, .aletheia.ws .widget-label, .aletheia.ws label { font-size:14px; color:var(--ink); }
+.aletheia.ws ::selection { background:var(--sel); color:var(--selink); }
+.aletheia.ws ::-webkit-scrollbar { width:10px; height:10px; } .aletheia.ws ::-webkit-scrollbar-track { background:var(--pane); }
+.aletheia.ws ::-webkit-scrollbar-thumb { background:var(--line2); border:2px solid var(--pane); border-radius:5px; }
+.aletheia.ws * { scrollbar-color:var(--line2) var(--pane); }
+/* inputs */
+.aletheia.ws input[type=text], .aletheia.ws input[type=number], .aletheia.ws select, .aletheia.ws textarea {
+  background:var(--ws) !important; color:var(--ink) !important; border:1px solid var(--line2) !important;
+  border-radius:3px !important; height:30px !important; font-size:13px !important; padding:0 9px !important;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.35) !important; }
+.aletheia.ws input::placeholder { color:var(--ink3) !important; font-family:var(--wui) !important; }
+.aletheia.ws input:focus, .aletheia.ws select:focus { border-color:var(--gold) !important; }
+.aletheia.ws input[type=checkbox] { accent-color:var(--gold); }
+/* buttons: slightly raised, PixInsight style */
+.aletheia.ws button { height:32px !important; padding:0 12px !important; border-radius:3px !important;
+  font:500 13px var(--wui) !important; letter-spacing:0 !important; text-transform:none !important;
+  color:var(--ink) !important; background:linear-gradient(#34383D,#2A2D31) !important; border:1px solid #17191C !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 1px 2px rgba(0,0,0,.45) !important;
+  display:inline-flex; align-items:center; gap:7px; }
+.aletheia.ws button:hover { background:linear-gradient(#3B4046,#30343A) !important; color:#fff !important; }
+.aletheia.ws button:active { background:linear-gradient(#24272B,#2C2F34) !important; box-shadow:inset 0 1px 3px rgba(0,0,0,.6) !important; }
+.aletheia.ws button:disabled { opacity:.55; }
+.aletheia.ws button.mod-info, .aletheia.ws button.ws-primary { background:linear-gradient(#EDB24E,#D3922C) !important;
+  border-color:#9C6A1C !important; color:#1C1405 !important; font-weight:600 !important;
+  box-shadow:inset 0 1px 0 rgba(255,236,190,.55),0 1px 2px rgba(0,0,0,.5) !important; }
+.aletheia.ws button.mod-info:hover, .aletheia.ws button.ws-primary:hover { background:linear-gradient(#F4BC5C,#DA9A33) !important; color:#1C1405 !important; }
+.aletheia.ws button.mod-danger { background:linear-gradient(#5A2A22,#45201A) !important; color:#FFD9CF !important; border-color:#2A0F0B !important; }
+.aletheia.ws.night button { background:linear-gradient(#1E0909,#160606) !important; border-color:#070101 !important; box-shadow:none !important; }
+.aletheia.ws.night button.ws-primary, .aletheia.ws.night button.mod-info { background:linear-gradient(#B84540,#8E3330) !important; color:#0B0303 !important; }
+/* icons on buttons */
+.aletheia.ws button[class*="ic-"]::before { content:""; width:18px; height:18px; flex:none; background:currentColor;
+  -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat; -webkit-mask-size:contain; mask-size:contain; }
+.aletheia.ws .ws-tools button.ws-iconly { font-size:0 !important; gap:0; padding:0 8px !important; width:36px !important; justify-content:center; }
+/* menu bar */
+.aletheia.ws .ws-menu { height:32px; flex:none; background:var(--bar); border-bottom:1px solid var(--line); align-items:center;
+  padding:0 10px; overflow:visible !important; z-index:50; }
+.aletheia.ws .ws-menu > * { overflow:visible !important; }
+.aletheia.ws .al-svc { font-family:var(--wui) !important; font-size:12px !important; color:var(--ink2); gap:16px; margin-left:auto; }
+.aletheia.ws .al-svc span { font-family:var(--wui) !important; }
+/* toolbar */
+.aletheia.ws .ws-tools { height:46px; flex:none; background:var(--pane); border-bottom:1px solid var(--line); align-items:center;
+  padding:0 8px; gap:4px; overflow:hidden; }
+.aletheia.ws .ws-go { align-items:center; gap:6px; }
+.aletheia.ws .ws-go input { width:250px !important; }
+.aletheia.ws .ws-go .ws-size input { width:76px !important; }
+.aletheia.ws .ws-sep { width:1px; height:24px; background:var(--line); margin:0 6px; flex:none; }
+.aletheia.ws .ws-flex { flex:1 1 auto; }
+.aletheia.ws .ws-seg { gap:0; border-radius:3px; overflow:hidden; border:1px solid #17191C;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 1px 2px rgba(0,0,0,.4); }
+.aletheia.ws .ws-seg button { border:0 !important; border-radius:0 !important; box-shadow:none !important; height:30px !important;
+  border-right:1px solid #17191C !important; font-size:13px !important; }
+.aletheia.ws .ws-seg button.mod-info, .aletheia.ws .ws-seg button.ws-on { background:linear-gradient(#202326,#292C31) !important;
+  color:#fff !important; box-shadow:inset 0 1px 3px rgba(0,0,0,.6) !important; font-weight:600 !important; border-color:#17191C !important; }
+/* the three columns */
+.aletheia.ws .ws-main { flex:1 1 auto; min-height:0; align-items:stretch; }
+.aletheia.ws .ws-vtabs { width:30px; flex:none; background:var(--bar); border-right:1px solid var(--line); padding-top:6px; gap:2px; }
+.aletheia.ws .ws-vtabs button { writing-mode:sideways-lr; width:30px !important; height:auto !important; min-height:96px;
+  padding:12px 0 !important; background:none !important; border:0 !important; box-shadow:none !important; border-radius:0 !important;
+  color:var(--ink3) !important; font-size:13px !important; border-left:2px solid transparent !important; justify-content:center; }
+.aletheia.ws .ws-vtabs button.ws-on { color:var(--ink) !important; background:var(--pane) !important; border-left-color:var(--gold) !important; }
+.aletheia.ws .ws-explorer { width:268px; flex:none; background:var(--pane); border-right:1px solid var(--line); overflow:auto; padding:8px 0 16px; }
+.aletheia.ws .ws-explorer > .widget-box, .aletheia.ws .ws-explorer > div { padding-left:14px; padding-right:14px; }
+.aletheia.ws .ws-h { font-size:13px; font-weight:600; color:var(--ink2); padding:12px 0 6px; display:flex; align-items:center; gap:7px; }
+.aletheia.ws .ws-help { font-size:13px; color:var(--ink3); line-height:1.5; padding:2px 0 6px; }
+.aletheia.ws .ws-explorer .widget-dropdown, .aletheia.ws .ws-explorer .widget-text { width:100% !important; }
+.aletheia.ws .ws-explorer select, .aletheia.ws .ws-explorer input[type=text] { width:100% !important; }
+.aletheia.ws .ws-explorer .widget-checkbox { width:100% !important; height:auto; }
+.aletheia.ws .ws-explorer .widget-checkbox label { font-size:13px; white-space:normal; line-height:1.4; }
+.aletheia.ws .ws-center { flex:1 1 auto; min-width:0; min-height:0; padding:10px 10px 0; }
+.aletheia.ws .ws-win { flex:1 1 auto; min-height:0; border:1px solid var(--line2); background:var(--img);
+  box-shadow:0 6px 18px rgba(0,0,0,.35); }
+.aletheia.ws .ws-wt { height:32px; flex:none; align-items:center; gap:4px; padding:0 6px 0 0;
+  background:linear-gradient(#2E3135,#272A2E); border-bottom:1px solid var(--line2); }
+.aletheia.ws.night .ws-wt { background:var(--raise); }
+.aletheia.ws .ws-wt button { height:26px !important; font-size:13px !important; }
+.aletheia.ws .ws-wtabs button { min-width:118px !important; justify-content:center; background:none !important; border:0 !important; box-shadow:none !important; border-radius:0 !important;
+  height:32px !important; color:var(--ink2) !important; border-right:1px solid var(--line2) !important; }
+.aletheia.ws .ws-wtabs button.ws-on { background:var(--img) !important; color:#fff !important; box-shadow:inset 0 2px 0 var(--gold) !important; }
+.aletheia.ws.night .ws-wtabs button.ws-on { color:var(--ink) !important; }
+.aletheia.ws .ws-wtabs { flex:0 0 auto !important; }
+.aletheia.ws .ws-wt > .widget-html.ws-title { flex:1 1 auto; min-width:0; }
+.aletheia.ws .ws-wt button { flex:0 0 auto !important; }
+.aletheia.ws .ws-title { font-size:13px; color:var(--ink2); margin-left:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.aletheia.ws .ws-title b { color:var(--ink); font-weight:600; }
+.aletheia.ws .ws-body { flex:1 1 auto; min-height:0; overflow:auto; padding:10px 12px 14px; background:var(--img); }
+.aletheia.ws .ws-body.field { background:var(--ws); }
+.aletheia.ws .ws-insp { width:372px; flex:none; background:var(--pane); border-left:1px solid var(--line); overflow:auto; }
+.aletheia.ws .ws-pt { height:32px; display:flex; align-items:center; gap:8px; padding:0 14px; font-size:13px; font-weight:600; color:var(--ink);
+  background:linear-gradient(#2B2E32,#26292D); border-bottom:1px solid var(--line); border-top:1px solid var(--line); }
+.aletheia.ws.night .ws-pt { background:var(--raise); }
+.aletheia.ws .ws-pt svg { color:var(--ink2); }
+.aletheia.ws .ws-sec { padding:12px 14px 14px; gap:8px; }
+.aletheia.ws .ws-acts { display:grid !important; grid-template-columns:1fr 1fr; gap:8px; padding:12px 14px; }
+.aletheia.ws .ws-acts button { width:100% !important; justify-content:center; }
+.aletheia.ws .ws-acts button.ws-wide { grid-column:1 / -1; }
+/* result cards become inspector sections */
+.aletheia.ws .ws-insp .al-cards { display:flex; flex-direction:column; gap:0; margin:0; }
+.aletheia.ws .ws-insp .al-card { background:none; border:0; border-bottom:1px solid var(--line); padding:12px 14px 14px; font-size:14px;
+  line-height:1.55; color:var(--ink); animation:none; }
+.aletheia.ws .ws-insp .al-card h4 { font:600 13px var(--wui) !important; color:var(--ink2); text-transform:none; margin:0 0 8px; }
+.aletheia.ws .ws-insp .al-title { font:600 18px var(--wui) !important; color:var(--ink); margin-bottom:6px; }
+.aletheia.ws .ws-insp .al-badge { font:600 12px var(--wui) !important; border-radius:3px !important; }
+.aletheia.ws .ws-insp .al-muted { color:var(--ink2); }
+.aletheia.ws .ws-insp table { width:100%; font-size:13px; }
+.aletheia.ws .ws-insp td, .aletheia.ws .ws-insp th { padding:4px 6px 4px 0 !important; border-color:var(--line) !important; }
+.aletheia.ws .ws-insp img { max-width:100% !important; height:auto !important; }
+/* field window: survey grid, live sky, processing */
+.aletheia.ws .al-tabs { display:none !important; }
+.aletheia.ws .ws-field .al-panel, .aletheia.ws .al-panel { background:var(--pane); border:1px solid var(--line); border-radius:3px; }
+/* status bar */
+.aletheia.ws .ws-status { height:30px; flex:none; background:var(--bar); border-top:1px solid var(--line); align-items:center;
+  gap:12px; padding:0 10px; overflow:hidden; }
+.aletheia.ws .ws-status .al-status .widget-html-content, .aletheia.ws .ws-status .widget-html-content {
+  background:none !important; border:0 !important; padding:0 !important; font-size:13px !important; color:var(--ink2) !important;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-family:var(--wui) !important; }
+.aletheia.ws .ws-status .al-loader, .aletheia.ws .ws-status .al-loader img { width:20px !important; height:20px !important; }
+.aletheia.ws .al-segs { grid-template-columns:repeat(24,6px); gap:2px; } .aletheia.ws .al-segs i { height:5px; }
+.aletheia.ws .al-segs i.f { background:var(--gold); } .aletheia.ws .al-pct { color:var(--gold); font-family:var(--wnum) !important; }
+.aletheia.ws .ws-keys { font-size:12px; color:var(--ink3); white-space:nowrap; margin-left:auto; }
+.aletheia.ws .ws-keys kbd { font:12px var(--wnum); border:1px solid var(--line2); border-radius:2px; padding:0 5px; color:var(--ink2);
+  background:var(--pane); margin:0 4px 0 12px; }
+/* steps list (explorer) */
+.ws-steps { display:flex; flex-direction:column; margin:0 -14px; }
+.ws-step { display:flex; align-items:center; gap:10px; height:32px; padding:0 14px; color:var(--ink2); font-size:14px; }
+.ws-step.on { background:var(--sel); color:var(--selink); }
+.ws-step i { width:8px; height:8px; border-radius:50%; flex:none; border:1.5px solid var(--ink3); }
+.ws-step.done i { background:var(--green); border-color:var(--green); } .ws-step.on i { background:var(--gold); border-color:var(--gold);
+  animation:alPulse 1.2s ease-in-out infinite; } .ws-step.fail i { background:var(--rust); border-color:var(--rust); }
+.ws-step.done { color:var(--ink); }
+.ws-step span.v { margin-left:auto; font:12px var(--wnum); color:var(--ink3); max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ws-step.on span.v { color:var(--selink); }
+/* menus are not raised buttons */
+.aletheia.ws .ws-menubar button.ws-mb { background:none !important; border:0 !important; box-shadow:none !important; height:26px !important;
+  padding:0 10px !important; border-radius:3px !important; font:14px var(--wui) !important; color:var(--ink2) !important; }
+.aletheia.ws .ws-menubar .ws-m.open button.ws-mb, .aletheia.ws .ws-menubar button.ws-mb:hover { background:var(--hover) !important; color:#fff !important; }
+.aletheia.ws .ws-menubar button.ws-mi { background:none !important; border:0 !important; box-shadow:none !important; height:30px !important;
+  padding:0 14px 0 16px !important; border-radius:0 !important; width:100% !important; justify-content:space-between; font:14px var(--wui) !important; color:var(--ink) !important; }
+.aletheia.ws .ws-menubar button.ws-mi:hover { background:var(--sel) !important; color:var(--selink) !important; }
+/* the drop zone, compact in the explorer */
+.aletheia.ws [title="Drop images here, or click to choose"] { padding:12px 12px !important; gap:12px !important; margin:2px 0 10px !important;
+  border:1px dashed var(--line2) !important; background:var(--ws) !important; border-radius:3px !important; transform:none !important; }
+.aletheia.ws [title="Drop images here, or click to choose"]:hover { border-color:var(--gold) !important; }
+.aletheia.ws [title="Drop images here, or click to choose"] .ic { width:32px !important; height:32px !important; background:var(--raise) !important; border-radius:3px !important; }
+.aletheia.ws [title="Drop images here, or click to choose"] .t1 { font-size:13px !important; font-weight:600; }
+.aletheia.ws [title="Drop images here, or click to choose"] .t1 span { color:var(--gold) !important; }
+.aletheia.ws [title="Drop images here, or click to choose"] .t2 { font-size:12px !important; color:var(--ink3) !important; }
+.aletheia.ws [title="Drop images here, or click to choose"] .bar { width:100% !important; }
+.aletheia.ws .ws-explorer .widget-dropdown > label { display:none !important; }
+/* your-image viewer fits the window */
+.aletheia.ws .ws-body [id^="V"] { flex-wrap:wrap; max-width:100%; }
+.aletheia.ws .ws-body [id^="V"] > div:first-child { max-width:100%; min-width:0; }
+.aletheia.ws .ws-body canvas { max-width:100%; height:auto; }
+.aletheia.ws .ws-body [id^="V"] label { font-size:13px; color:var(--ink2); }
+/* the central-star window in the workspace palette */
+.aletheia.ws .al-sc-modal { background:var(--pane) !important; border:1px solid var(--line2) !important; border-radius:4px;
+  box-shadow:0 18px 50px rgba(0,0,0,.6) !important; padding:0 18px 16px !important; }
+.aletheia.ws .al-sc-modal > .widget-hbox:first-child { margin:0 -18px 10px; padding:0 8px 0 18px; height:38px;
+  background:linear-gradient(#2E3135,#272A2E); border-bottom:1px solid var(--line2); }
+.aletheia.ws.night .al-sc-modal > .widget-hbox:first-child { background:var(--raise); }
+.aletheia.ws .al-sc-h { font:600 13px var(--wui) !important; color:var(--gold) !important; letter-spacing:0 !important; }
+.aletheia.ws .al-sc-k { font:12px var(--wui) !important; text-transform:none !important; color:var(--ink3) !important; }
+.aletheia.ws .al-sc-t { font-size:14px !important; } .aletheia.ws .al-sc-t td { border-color:var(--line) !important; }
+.aletheia.ws .al-sc-v { background:var(--raise) !important; border-left-color:var(--gold) !important; font-size:14px !important; }
+.aletheia.ws .al-sc-n { font-size:12px !important; color:var(--ink3) !important; }
+/* Session 33 review fixes */
+.aletheia.ws .ws-win { flex-direction:row !important; }
+.ws-idtab { writing-mode:sideways-lr; background:var(--sel); color:var(--selink); font:600 13px var(--wui); height:100%;
+  min-height:120px; width:24px; display:flex; align-items:center; justify-content:flex-end; padding:12px 0; box-sizing:border-box; }
+.aletheia.ws .ws-win > .widget-html:first-child { flex:0 0 24px; align-self:stretch; }
+.aletheia.ws .ws-win > .widget-html:first-child .widget-html-content { height:100%; }
+.aletheia.ws .ws-body canvas[id^="M"] { max-height:calc(100vh - 300px); width:auto; max-width:100%; }
+.aletheia.ws input[type=checkbox], .aletheia.ws input[type=range] { accent-color:#6F8FB3 !important; }
+.aletheia.ws .ws-wtabs button.ws-on { box-shadow:inset 0 2px 0 #6F8FB3 !important; }
+.aletheia.ws .ws-readout { font:13px var(--wnum); color:var(--ink3); white-space:nowrap; min-width:330px; }
+.aletheia.ws .ws-readout b { color:var(--ink); font-weight:400; }
+.aletheia.ws .ws-mstatus { min-width:0; flex:0 1 auto; }
+.aletheia.ws .ws-mstatus .widget-html-content { white-space:nowrap !important; overflow:hidden; text-overflow:ellipsis; max-width:52vw;
+  font-size:13px !important; color:var(--ink2) !important; background:none !important; border:0 !important; padding:0 !important; }
+.aletheia.ws .ws-mstatus br { display:none; }
+.aletheia.ws .ws-title { text-overflow:ellipsis; }
+.aletheia.ws .ws-explorer select, .aletheia.ws .ws-explorer select option { font-family:var(--wui) !important; font-size:13px !important; }
+.aletheia.ws .al-sc-v { border-left:0 !important; }
+/* night: everything red */
+.aletheia.ws.night .ws-insp .al-card, .aletheia.ws.night .ws-insp .al-title, .aletheia.ws.night .widget-html-content,
+.aletheia.ws.night label, .aletheia.ws.night .ws-explorer * { color:var(--ink) !important; }
+.aletheia.ws.night .ws-insp .al-muted, .aletheia.ws.night .ws-readout, .aletheia.ws.night .ws-keys { color:var(--ink2) !important; }
+.aletheia.ws.night .al-badge { background:none !important; color:var(--ink) !important; border-color:var(--line2) !important; }
+.aletheia.ws.night .al-svc, .aletheia.ws.night .ws-brand img, .aletheia.ws.night .al-loader img {
+  filter:grayscale(1) sepia(1) hue-rotate(-38deg) saturate(6) brightness(.7); }
+.aletheia.ws.night .ws-seg button.ws-on, .aletheia.ws.night .ws-seg button.mod-info { background:#2A0B0B !important; color:var(--ink) !important; }
+.aletheia.ws.night [title="Drop images here, or click to choose"] * { color:var(--ink2) !important; }
+.aletheia.ws.night .ws-wtabs button.ws-on, .aletheia.ws.night .ws-step.on { background:var(--sel) !important; }
+@media (max-width:1600px){ .aletheia.ws .ws-tools button.ws-lbl { font-size:0 !important; gap:0; padding:0 8px !important; width:36px !important; justify-content:center; } }
+@media (max-width:1360px){ .aletheia.ws .ws-tools button.ws-lbl-keep { font-size:0 !important; gap:0; padding:0 8px !important; width:36px !important; justify-content:center; } }
+/* round 2 fixes */
+.aletheia.ws .ws-title .widget-html-content { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; display:block; }
+.aletheia.ws .ws-wt > .widget-html.ws-title { overflow:hidden; }
+.aletheia.ws .al-sc-h { color:var(--ink) !important; }
+.aletheia.ws .ws-go .ws-size input { width:96px !important; }
+.aletheia.ws .ws-body [id^="V"] div[id^="C"][style*="E8A33D"] { display:none !important; }
+.aletheia.ws.night { --steel:#8E3330; }
+.aletheia.ws.night input[type=checkbox], .aletheia.ws.night input[type=range] { accent-color:#8E3330 !important; filter:none; }
+.aletheia.ws.night .ws-wtabs button.ws-on { box-shadow:inset 0 2px 0 #B2433E !important; }
+.aletheia.ws.night .ws-pt, .aletheia.ws.night .ws-insp, .aletheia.ws.night .ws-insp * { color:var(--ink) !important; }
+.aletheia.ws.night .al-svc, .aletheia.ws.night .al-svc * { color:#B2433E !important; filter:none !important; }
+/* the star window and other overlays stay on top */
+.aletheia.ws .al-sc-modal { z-index:200; }
+/* night: images and charts go red too */
+.aletheia.ws.night img, .aletheia.ws.night canvas, .aletheia.ws.night svg image, .aletheia.ws.night iframe {
+  filter:grayscale(1) sepia(1) hue-rotate(-38deg) saturate(6) brightness(.6); }
+@media (max-width:1366px){ .aletheia.ws .ws-explorer { width:236px; } .aletheia.ws .ws-insp { width:330px; } .aletheia.ws .ws-go input { width:190px !important; } }
+""" + "ICONS_CSS" + "\n</style>"
+
+STEP_NAMES = {"SOLVE": "Plate solve", "KNOWN CHECK": "Known check", "SURVEYS": "Surveys", "MEASURE": "Measure",
+              "COMPARE": "Compare", "STARS + EMISSION": "Stars and emission", "PACK": "Submission pack"}
+
+
+def pipeline_vertical(states):
+    """The steps, as an explorer list (replaces the Session 28 strip in this screen)."""
+    out = []
+    for name in app_mod.PIPE_STEPS:
+        st, note = states.get(name, ("todo", ""))
+        out.append(f"<div class='ws-step {st}'><i></i>{STEP_NAMES.get(name, name.title())}"
+                   f"<span class='v'>{app_mod._esc(note)}</span></div>")
+    return "<div class='ws-steps'>" + "".join(out) + "</div>"
+
+
+# ------------------------------------------------------------------------------------------- menus, keys
+MENUS = [
+    ("File", [("Open an image…", "open"), ("Refresh image list", "refresh"), ("-", ""), ("Your data files…", "tab-data"),
+              ("Options…", "tab-options"), ("-", ""), ("Health check", "health"), ("Build the sky library", "library")]),
+    ("Image", [("Plate solve", "solve", "S"), ("Measure the nebula", "measure"), ("Compare with surveys", "compare", "B"),
+               ("Stars and emission", "stars"), ("-", ""), ("Run everything", "runall", "R"), ("Stop", "stop", "Esc")]),
+    ("Catalogues", [("Analyse the position", "analyse", "Enter"), ("Show the full star table", "table"),
+                    ("Choose surveys…", "surveys")]),
+    ("Stars", [("Central star window", "star"), ("Central star from Gaia only", "gaia")]),
+    ("Report", [("Candidate report (PDF)", "report"), ("Submission pack", "pack"), ("Download cutouts (ZIP)", "cutouts")]),
+    ("View", [("Your image", "win-image"), ("Field: live sky", "view-live"), ("Field: survey grid", "view-grid"),
+              ("Field: processing", "view-inspect"), ("-", ""), ("Night mode", "night", "N")]),
+]
+
+
+def _chrome_class():
+    import anywidget
+    import traitlets
+
+    class Chrome(anywidget.AnyWidget):
+        """Menu bar, keyboard shortcuts and night mode (the only JavaScript of the workspace)."""
+        _esm = r"""
+        function render({ model, el }) {
+          const menus = model.get("menus");
+          el.className = "ws-menubar";
+          el.innerHTML = "";
+          const logo = document.createElement("div"); logo.className = "ws-brand";
+          logo.innerHTML = model.get("logo") + "<b>Aletheia</b>"; el.appendChild(logo);
+          let open = null;
+          const close = () => { if (open) { open.classList.remove("open"); open = null; } };
+          const send = (act) => {
+            if (act === "night") { toggleNight(); return; }
+            if (act === "open") { const d = document.querySelector(".aletheia .al-drop, .aletheia input[type=file]");
+              if (d) d.click(); return; }
+            model.send({ act });
+          };
+          menus.forEach(([title, items]) => {
+            const m = document.createElement("div"); m.className = "ws-m";
+            const b = document.createElement("button"); b.className = "ws-mb"; b.textContent = title;
+            const list = document.createElement("div"); list.className = "ws-list";
+            items.forEach((it) => {
+              if (it[0] === "-") { const s = document.createElement("div"); s.className = "ws-msep"; list.appendChild(s); return; }
+              const r = document.createElement("button"); r.className = "ws-mi";
+              r.innerHTML = `<span>${it[0]}</span>` + (it[2] ? `<kbd>${it[2]}</kbd>` : "");
+              r.onclick = (e) => { e.stopPropagation(); close(); send(it[1]); };
+              list.appendChild(r);
+            });
+            b.onclick = (e) => { e.stopPropagation(); const was = open === m; close(); if (!was) { m.classList.add("open"); open = m; } };
+            b.onmouseenter = () => { if (open && open !== m) { close(); m.classList.add("open"); open = m; } };
+            m.appendChild(b); m.appendChild(list); el.appendChild(m);
+          });
+          document.addEventListener("click", close);
+          const root = () => el.closest(".aletheia") || document.querySelector(".aletheia");
+          function toggleNight(force) {
+            const r = root(); if (!r) return;
+            const on = force === undefined ? !r.classList.contains("night") : force;
+            r.classList.toggle("night", on);
+            try { localStorage.setItem("aletheia.night", on ? "1" : "0"); } catch (e) {}
+            document.querySelectorAll(".ws-night-btn").forEach((x) => x.classList.toggle("ws-on", on));
+          }
+          setTimeout(() => { try { if (localStorage.getItem("aletheia.night") === "1") toggleNight(true); } catch (e) {} }, 400);
+          window.aletheiaNight = () => toggleNight();
+          model.on("msg:custom", (m) => { if (m && m.night) toggleNight(); });
+          if (!window.__aletheiaKeys) {
+            window.__aletheiaKeys = true;
+            document.addEventListener("keydown", (e) => {
+              const t = e.target; const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+              if (e.key === "Escape") { send("stop"); close(); return; }
+              if (typing) { if (e.key === "Enter" && t.closest(".ws-go")) { send("analyse"); } return; }
+              if (e.ctrlKey || e.metaKey || e.altKey) return;
+              const k = e.key.toLowerCase();
+              if (k === "s") send("solve"); else if (k === "r") send("runall"); else if (k === "b") send("compare");
+              else if (k === "n") toggleNight();
+              else if (k === "/") { e.preventDefault(); const i = document.querySelector(".ws-go input"); if (i) i.focus(); }
+            });
+          }
+        }
+        export default { render };
+        """
+        _css = r"""
+        .ws-menubar { display:flex; align-items:center; height:32px; gap:0; }
+        .ws-brand { display:flex; align-items:center; gap:8px; margin:0 14px 0 2px; font:600 14px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; color:#F3F3F3; }
+        .aletheia.night .ws-brand { color:#D9534D; }
+        .ws-brand img { width:20px; height:20px; display:block; }
+        .ws-m { position:relative; }
+        .aletheia.ws .ws-mb { all:unset; height:26px; padding:0 10px; display:flex; align-items:center; cursor:default; border-radius:3px;
+          font:14px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; color:#C6CACF; }
+        .aletheia.ws .ws-mb:hover, .ws-m.open .ws-mb { background:#30343A; color:#fff; }
+        .aletheia.night .ws-mb { color:#B2433E; } .aletheia.night .ws-m.open .ws-mb { background:#1F0909; }
+        .ws-list { display:none; position:absolute; top:30px; left:0; min-width:260px; background:#26292D; border:1px solid #43474D;
+          box-shadow:0 10px 28px rgba(0,0,0,.55); padding:5px 0; z-index:1000; border-radius:3px; }
+        .aletheia.night .ws-list { background:#140505; border-color:#3A1212; }
+        .ws-m.open .ws-list { display:block; }
+        .aletheia.ws .ws-mi { all:unset; box-sizing:border-box; width:100%; height:30px; padding:0 14px 0 16px; display:flex; align-items:center;
+          justify-content:space-between; cursor:default; font:14px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; color:#F3F3F3; }
+        .aletheia.ws .ws-mi:hover { background:#35506E; color:#DCE8F5; }
+        .aletheia.night .ws-mi { color:#D9534D; } .aletheia.night .ws-mi:hover { background:#3A1212; }
+        .ws-mi kbd { font:12px "Cascadia Mono",Consolas,monospace; color:#9A9FA5; }
+        .ws-msep { height:1px; background:#36393E; margin:5px 0; }
+        """
+        menus = traitlets.List([]).tag(sync=True)
+        logo = traitlets.Unicode("").tag(sync=True)
+
+        def __init__(self, handler, **kw):
+            super().__init__(**kw)
+            self.handler = handler
+            self.on_msg(lambda _w, content, _b: self.handler(content.get("act")))
+    return Chrome
+
+
+# ------------------------------------------------------------------------------------------- build
+def _h(text, icon=None):
+    return W.HTML(f"<div class='ws-h'>{icon_svg(icon, 15) if icon else ''}{text}</div>")
+
+
+def _pt(text, icon=None):
+    return W.HTML(f"<div class='ws-pt'>{icon_svg(icon, 16) if icon else ''}{text}</div>")
+
+
+def _btn(b, desc, icon=None, tip=None, extra=()):
+    """Gives one of the app's buttons its workspace name, icon and tooltip (the handlers stay)."""
+    b.description = desc
+    if icon:
+        b.add_class(f"ic-{icon}")
+    if tip:
+        b.tooltip = tip
+    for c in extra:
+        b.add_class(c)
+    b.layout.width = "auto"
+    return b
+
+
+def apply(ui, base, extra_panels=()):
+    """Turns the app's screen into the workspace. ui: the AletheiaApp (server edition)."""
+    lay = W.Layout
+    app_mod.pipeline_html = pipeline_vertical          # the steps list replaces the strip
+    css = CSS.replace("ICONS_CSS", icon_css())
+
+    # --- menu bar
+    def act(a):
+        _act(ui, a)
+    chrome = _chrome_class()(act, menus=MENUS, logo=(f"<img src='{app_mod._emblem_uri(base)}' alt=''>"
+                                                     if app_mod._emblem_uri(base) else ""))
+    ui._ws_chrome = chrome
+    menu = W.HBox([chrome, W.HTML(layout=lay(flex="1 1 auto")), ui.services])
+    menu.add_class("ws-menu")
+
+    # --- toolbar: the app's own buttons, renamed, with icons
+    ui.pos.placeholder = "Go to a name, PN G or RA Dec"
+    ui.size.placeholder = "Size, arcmin"
+    try:
+        ui.pos.layout.width, ui.size.layout.width = "250px", "80px"
+    except Exception:
+        pass
+    _btn(ui.go, "Analyse", "analyse", "Check this position against the catalogues and surveys (Enter)")
+    ui.go.button_style = ""
+    ui.mine_hint.tooltip = "Optional: an object name or the RA Dec of anything in the picture makes solving faster"
+    ui.mine_width.tooltip = "Optional: the width of the whole picture; with neither, the whole sky is searched"
+    ui.size.add_class("ws-size")
+    go = W.HBox([ui.pos, ui.size, ui.go])
+    go.add_class("ws-go")
+    _btn(ui.mine_solve, "Solve", "solve", "Plate solve the chosen image (S)", ("ws-lbl-keep",))
+    _btn(ui.mine_measure_btn, "Measure", "measure", "Centre, size and angle of the nebula", ("ws-lbl",))
+    _btn(ui.mine_cmp_btn, "Compare", "compare", "Blink, fade and difference your image against the surveys (B)", ("ws-lbl",))
+    _btn(ui.mine_neb_btn, "Stars", "stars", "Star removal and emission maps", ("ws-lbl",))
+    _btn(ui.gaia_btn, "Central star", "cspn", "Central star from Gaia at the typed position", ("ws-lbl",))
+    _btn(ui.mine_all_btn, "Run all", "run", "Run everything on the clicked spot (R)", ("ws-primary",))
+    _btn(ui.mine_stop, "Stop", "stop", "Stop now (Esc)")
+    for b, d, i in ((ui.live_btn, "Live sky", "field"), (ui.grid_btn, "Grid", "grid"), (ui.insp_btn, "Processing", "sliders")):
+        _btn(b, d, None, None)
+    views = W.HBox([ui.live_btn, ui.grid_btn, ui.insp_btn])
+    views.add_class("ws-seg")
+    night = W.Button(description="Night", tooltip="Red night mode for the telescope (N)")
+    night.add_class("ic-night")
+    night.add_class("ws-night-btn")
+    night.add_class("ws-lbl")
+    night.on_click(lambda _b: chrome.send({"night": 1}))     # handled in the browser
+    s1, s2, s3 = (W.HTML() for _ in range(3))
+    for s in (s1, s2, s3):
+        s.add_class("ws-sep")
+    tools = W.HBox([go, s1, ui.mine_solve, ui.mine_measure_btn, ui.mine_cmp_btn, ui.mine_neb_btn, ui.gaia_btn, s2,
+                    ui.mine_all_btn, ui.mine_stop, W.HTML(layout=lay(flex="1 1 auto")), views, s3, night])
+    tools.add_class("ws-tools")
+
+    # --- explorer (left), with vertical tabs: Workspace / Options / Data
+    ui.mine_hint.placeholder = "Rough position (optional)"
+    ui.mine_width.placeholder = "Image width, e.g. 0.5 deg (optional)"
+    workspace = W.VBox([
+        _h("Images", "image"), ui.mine_uploader, ui.mine_files,
+        ui.mine_hint, ui.mine_width,
+        _h("Steps", "known"), ui.pipe])
+    workspace.add_class("ws-pane-in")
+    try:
+        cut_zone = list(ui.options.children)
+    except Exception:
+        cut_zone = []
+    options = W.VBox([_h("Searching", "options"), ui.mine_auto, *cut_zone,
+                      _h("Compare and emission", "compare"), ui.mine_cmp_mode, ui.mine_neb_mode,
+                      _h("Results", "table"), ui.show_marks,
+                      _h("Maintenance", "health"), W.HBox([ui.lib_btn, ui.health_btn], layout=lay(gap="8px", flex_flow="row wrap"))])
+    _btn(ui.lib_btn, "Sky library", "library")
+    _btn(ui.health_btn, "Health check", "health")
+    data = W.VBox(list(extra_panels) or [_h("Your data files", "table")])
+    panes = {"workspace": workspace, "options": options, "data": data}
+    tabs = {}
+    for key, label in (("workspace", "Workspace"), ("options", "Options"), ("data", "Data")):
+        tb = W.Button(description=label, tooltip=label)
+        tabs[key] = tb
+    vtabs = W.VBox(list(tabs.values()))
+    vtabs.add_class("ws-vtabs")
+    explorer = W.VBox(list(panes.values()))
+    explorer.add_class("ws-explorer")
+
+    def show_tab(key):
+        for k, p in panes.items():
+            p.layout.display = "flex" if k == key else "none"
+            (tabs[k].add_class if k == key else tabs[k].remove_class)("ws-on")
+    for k, tb in tabs.items():
+        tb.on_click(lambda _b, k=k: show_tab(k))
+    show_tab("workspace")
+    ui._ws_tab = show_tab
+
+    # --- the work window (centre): your image, or the field
+    img_tab = W.Button(description="Your image", tooltip="Your solved image")
+    img_tab.add_class("ic-image")
+    field_tab = W.Button(description="Field", tooltip="The analysed position: live sky, survey grid, processing")
+    field_tab.add_class("ic-field")
+    wtabs = W.HBox([img_tab, field_tab])
+    wtabs.add_class("ws-wtabs")
+    title = W.HTML()
+    title.add_class("ws-title")
+    ui._ws_title = title
+    wt = W.HBox([wtabs, title, ui.table_btn, ui.hires_btn])
+    wt.add_class("ws-wt")
+    _btn(ui.table_btn, "Star table", "table")
+    _btn(ui.hires_btn, "Sharper surveys", "download")
+    ui.hires_btn.button_style = ""
+    ui.mine_files.description = ""
+    ui.mine_files.layout.width = "100%"
+    img_body = W.VBox([ui.mine_all_out, ui.mine_meas_out, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out])
+    img_body.add_class("ws-body")
+    field_body = W.VBox([ui.table, ui.info, ui.live, ui.grid, ui.inspect])
+    field_body.add_class("ws-body")
+    field_body.add_class("field")
+    idtab = W.HTML("<div class='ws-idtab'>image</div>")
+    ui._ws_idtab = idtab
+    win = W.HBox([idtab, W.VBox([wt, img_body, field_body], layout=lay(flex="1 1 auto", min_width="0"))])
+    win.add_class("ws-win")
+    center = W.VBox([win])
+    center.add_class("ws-center")
+
+    def show_win(which):
+        img = which == "image"
+        img_body.layout.display = "flex" if img else "none"
+        field_body.layout.display = "none" if img else "flex"
+        (img_tab.add_class if img else img_tab.remove_class)("ws-on")
+        (field_tab.remove_class if img else field_tab.add_class)("ws-on")
+        _title(ui)
+    img_tab.on_click(lambda _b: show_win("image"))
+    field_tab.on_click(lambda _b: show_win("field"))
+    ui._ws_win = show_win
+
+    # the old two-mode switch now chooses the window
+    def mode(which):
+        if which == "image" and ui.mine.layout.display == "none":
+            try:
+                ui._mine_toggle()          # fills the drop zone and the image list once
+            except Exception:
+                pass
+        ui.mine.layout.display = "none"
+        show_win("image" if which == "image" else "field")
+    ui._mode = mode
+    ui.go.on_click(lambda _b: show_win("field"))
+
+    # --- inspector (right)
+    _btn(ui.report_btn, "Candidate report (PDF)", "report", extra=("ws-primary", "ws-wide"))
+    _btn(ui.pack_btn, "Submission pack", "pack")
+    _btn(ui.star_btn, "Star window", "cspn")
+    _btn(ui.download, "Cutouts (ZIP)", "download")
+    _btn(ui.surveys_btn, "Choose surveys", "surveys")
+    acts = W.HBox([ui.report_btn, ui.pack_btn, ui.star_btn, ui.download, ui.surveys_btn])
+    acts.add_class("ws-acts")
+    insp = W.VBox([_pt("Verdict and evidence"), ui.summary, _pt("Actions", "report"), acts, ui.pack_box, ui.sidebar])
+    insp.add_class("ws-insp")
+    ui.sidebar.layout.width, ui.sidebar.layout.min_width, ui.sidebar.layout.padding = "auto", "0", "8px 14px"
+
+    # --- status bar
+    keys = W.HTML("<div class='ws-keys'><kbd>S</kbd>solve<kbd>R</kbd>run all<kbd>B</kbd>blink<kbd>N</kbd>night"
+                  "<kbd>/</kbd>go to<kbd>Esc</kbd>stop</div>")
+    readout = W.HTML("<div class='ws-readout'></div>")
+    ui.mine_status.add_class("ws-mstatus")
+    status = W.HBox([readout, ui.loader, ui.status, ui.mine_status, ui.bar, W.HTML(layout=lay(flex="1 1 auto")), keys])
+    status.add_class("ws-status")
+
+    main = W.HBox([vtabs, explorer, center, insp])
+    main.add_class("ws-main")
+    hidden = W.VBox([ui.mine, ui.search_panel, ui.options], layout=lay(display="none"))
+    kids = [W.HTML(app_mod.APP_CSS + css), menu, tools, main, status, ui.sc_box, hidden]   # base skin, then ours
+    ui.ui.children = tuple(kids)
+    ui.ui.add_class("ws")
+    ui.summary.value = ("<div class='al-cards'><div class='al-card'><div class='al-title'>Nothing analysed yet</div>"
+                        "<div class='al-muted'>Open an image and Solve it, then click the nebula; or type a position "
+                        "in the Go to field and press Analyse. The verdict and the evidence appear here.</div></div></div>")
+
+    # the window title follows what is on screen
+    old_refresh = ui._pipe_refresh
+
+    def refresh():
+        old_refresh()
+        _title(ui)
+    ui._pipe_refresh = refresh
+    mode("image")
+    ui._pipe_refresh()
+    return ui
+
+
+def _title(ui):
+    t = getattr(ui, "_ws_title", None)
+    if t is None:
+        return
+    bits = []
+    try:
+        name = str(ui.mine_files.value or "")
+        if name:
+            bits.append(f"<b>{app_mod._esc(name)}</b>")
+        sol = getattr(ui, "mine_sol", None)
+        if sol is not None:
+            try:
+                from astropy.wcs.utils import proj_plane_pixel_scales
+                import numpy as np
+                sc = float(np.mean(proj_plane_pixel_scales(sol["wcs"]))) * 3600
+                bits.append(f"<span class='n'>{sc:.2f}″/px</span>")
+            except Exception:
+                pass
+            m = str(sol.get("method", ""))
+            if m:
+                bits.append(app_mod._esc(m.split("(")[0].strip()))
+        else:
+            bits.append("not solved yet" if name else "no image chosen")
+        r = getattr(ui, "result", None)
+        if r is not None:
+            c = r["coord"]
+            bits.append(f"<span class='n'>field {c.ra.to_string('h', sep=' ', precision=1)} "
+                        f"{c.dec.to_string(sep=' ', precision=0, alwayssign=True)}</span>")
+    except Exception:
+        pass
+    t.value = " · ".join(bits)
+    try:
+        stem = str(ui.mine_files.value or "image").rsplit(".", 1)[0].replace(" ", "_")[:28]
+        ui._ws_idtab.value = f"<div class='ws-idtab'>{app_mod._esc(stem)}</div>"
+    except Exception:
+        pass
+
+
+ACTIONS = {
+    "solve": "mine_solve", "measure": "mine_measure_btn", "compare": "mine_cmp_btn", "stars": "mine_neb_btn",
+    "runall": "mine_all_btn", "analyse": "go", "table": "table_btn", "surveys": "surveys_btn", "star": "star_btn",
+    "gaia": "gaia_btn", "report": "report_btn", "pack": "pack_btn", "cutouts": "download", "health": "health_btn",
+    "library": "lib_btn", "refresh": "mine_refresh",
+}
+
+
+def _act(ui, a):
+    """A menu item or a key: presses the same button the toolbar has."""
+    try:
+        if a == "stop":
+            ui._request_stop()
+            return
+        if a in ACTIONS:
+            b = getattr(ui, ACTIONS[a])
+            if not b.disabled:
+                if a in ("solve", "measure", "compare", "stars", "runall"):
+                    ui._ws_win("image")
+                b.click()
+            return
+        if a.startswith("tab-"):
+            ui._ws_tab(a[4:])
+            return
+        if a == "win-image":
+            ui._ws_win("image")
+            return
+        if a.startswith("view-"):
+            ui._ws_win("field")
+            ui._view(a[5:])
+            return
+    except Exception as exc:
+        try:
+            import aletheia_health as hl
+            hl.log_problem(f"workspace: {a}", exc)
+        except Exception:
+            pass

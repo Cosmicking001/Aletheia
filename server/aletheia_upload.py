@@ -271,10 +271,8 @@ def _local_gaia(centre, radius_deg, glim, n=None):
         d = xp.gaia_cone(centre.ra.deg, centre.dec.deg, radius_deg, g_max=glim)
     except Exception:
         return None
-    if d is None:
+    if d is None or not d or len(d["g"]) < 8:      # no local coverage here: the online catalogue decides
         return None
-    if not d:
-        return np.array([]), np.array([]), np.array([])
     o = np.argsort(d["g"])[: n or None]
     return d["ra"][o], d["dec"][o], d["g"][o]
 
@@ -867,11 +865,12 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    <label><input id="S{uid}" type="checkbox" checked> snap to nearest star</label>
    <button id="X{uid}">Clear pins</button>
    <label><input id="O{uid}" type="checkbox" checked> catalogued objects</label>
+   <label title="RA/Dec grid with labels, compass and scale bar"><input id="R{uid}" type="checkbox" checked> grid</label>
    &nbsp;wheel = zoom · drag = pan · click = pin
   </div>
   <div style="margin-bottom:6px;font-size:12px;color:#A3A8AE;display:flex;align-items:center;gap:8px">
    <button id="Q{uid}" title="Circle tool: click to place, or press and drag to draw it to the nebula's size">Circle</button>
-   <input id="Z{uid}" type="range" min="0.05" max="{rmax}" step="0.05" value="1" style="width:150px;accent-color:#E2694F">
+   <input id="Z{uid}" type="range" min="0.05" max="{rmax}" step="0.05" value="1" style="width:150px">
    <span id="Y{uid}" style="min-width:90px">radius 1.00'</span>
    <button id="A{uid}" title="Analyse the area inside the circle and use it in the report">Analyse circle</button>
   </div>
@@ -941,11 +940,17 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
      cx.setLineDash([]); cx.beginPath(); cx.moveTo(c[0] - 5, c[1]); cx.lineTo(c[0] + 5, c[1]); cx.moveTo(c[0], c[1] - 5); cx.lineTo(c[0], c[1] + 5); cx.stroke();
      cx.fillStyle = "#E2694F"; cx.font = "12px 'IBM Plex Sans Condensed', -apple-system, 'Segoe UI', sans-serif";
      cx.fillText("r " + rArc.toFixed(2) + "'", c[0] + R * 0.72 + 4, c[1] - R * 0.72 - 4); cx.restore(); }}
+   if ($("R").checked) graticule();
    cx.strokeStyle = "#E8A33D"; cx.fillStyle = "#E8A33D"; cx.font = "12px 'IBM Plex Sans Condensed', -apple-system, 'Segoe UI', sans-serif";
-   pins.forEach((p, n) => {{ const c = toCv(p[0], p[1]); cx.beginPath(); cx.arc(c[0], c[1], 7, 0, 2 * Math.PI); cx.stroke();
-     cx.fillText(String(n + 1), c[0] + 9, c[1] - 9); }});
+   pins.forEach((p, n) => {{ const c = toCv(p[0], p[1]);
+     if (n === pins.length - 1) {{   // Session 33: the current target in corner brackets
+       const h = 22, k = 7; cx.lineWidth = 1.6; cx.beginPath();
+       [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy]) => {{ const x = c[0] + sx * h, y = c[1] + sy * h;
+         cx.moveTo(x, y - sy * k); cx.lineTo(x, y); cx.lineTo(x - sx * k, y); }}); cx.stroke(); cx.lineWidth = 1;
+       cx.fillText(String(n + 1), c[0] + h + 4, c[1] - h + 4); }}
+     else {{ cx.beginPath(); cx.arc(c[0], c[1], 7, 0, 2 * Math.PI); cx.stroke(); cx.fillText(String(n + 1), c[0] + 9, c[1] - 9); }} }});
    if (mouse) {{
-     cx.strokeStyle = "rgba(95,212,196,0.85)"; cx.lineWidth = 1; cx.beginPath();
+     cx.strokeStyle = "rgba(190,200,210,0.75)"; cx.lineWidth = 1; cx.beginPath();
      cx.moveTo(0, mouse[1] + 0.5); cx.lineTo(mouse[0] - 6, mouse[1] + 0.5); cx.moveTo(mouse[0] + 6, mouse[1] + 0.5); cx.lineTo(cv.width, mouse[1] + 0.5);
      cx.moveTo(mouse[0] + 0.5, 0); cx.lineTo(mouse[0] + 0.5, mouse[1] - 6); cx.moveTo(mouse[0] + 0.5, mouse[1] + 6); cx.lineTo(mouse[0] + 0.5, cv.height);
      cx.stroke();
@@ -956,6 +961,53 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
      lx.moveTo(100, 0); lx.lineTo(100, 90); lx.moveTo(100, 110); lx.lineTo(100, 200); lx.stroke();
    }}
  }}
+ // Session 33: RA/Dec grid with edge labels, compass and scale bar (from the solution itself)
+ const nice = (v, list) => list.reduce((a, b) => Math.abs(Math.log(b / v)) < Math.abs(Math.log(a / v)) ? b : a);
+ function graticule() {{
+   const nI = g.xs.length, nJ = g.ys.length, jm = Math.floor(nJ / 2), im = Math.floor(nI / 2);
+   const ra0 = g.ra[jm][im], un = (v) => ((v - ra0 + 540) % 360) - 180;
+   let dmin = 1e9, dmax = -1e9, rmin = 1e9, rmax = -1e9;
+   for (let j = 0; j < nJ; j++) for (let i = 0; i < nI; i++) {{ const d = g.dec[j][i], r = un(g.ra[j][i]);
+     dmin = Math.min(dmin, d); dmax = Math.max(dmax, d); rmin = Math.min(rmin, r); rmax = Math.max(rmax, r); }}
+   const visible = (dmax - dmin) / Math.max(1, s * g.W / cv.width);
+   const dstep = nice(Math.max(visible / 4, 1 / 3600), [1/3600, 2/3600, 5/3600, 10/3600, 15/3600, 30/3600, 1/60, 2/60, 5/60, 10/60, 15/60, 30/60, 1, 2, 5, 10]);
+   const cosd = Math.max(0.05, Math.cos(g.dec[jm][im] * Math.PI / 180));
+   const rstep = nice(dstep / cosd, [1/240, 2/240, 5/240, 10/240, 15/240, 30/240, 1/4, 2/4, 5/4, 10/4, 15/4, 30/4, 15, 30, 75]);
+   cx.save(); cx.lineWidth = 1; cx.strokeStyle = "rgba(170,180,190,0.30)"; cx.fillStyle = "rgba(200,206,212,0.85)";
+   cx.font = "11px 'Cascadia Mono', Consolas, monospace";
+   const line = (pts, label, where) => {{ if (pts.length < 2) return; cx.beginPath();
+     pts.forEach((p, k) => {{ const c = toCv(p[0], p[1]); k ? cx.lineTo(c[0], c[1]) : cx.moveTo(c[0], c[1]); }}); cx.stroke();
+     const vis = pts.map((p) => toCv(p[0], p[1])).filter((c) => c[0] >= 0 && c[1] >= 0 && c[0] <= cv.width && c[1] <= cv.height);
+     if (!vis.length) return;
+     const c = where === "left" ? vis.reduce((a, b) => b[0] < a[0] ? b : a) : vis.reduce((a, b) => b[1] < a[1] ? b : a);
+     const w = cx.measureText(label).width;
+     const x = where === "left" ? Math.max(3, c[0] + 3) : Math.min(cv.width - w - 3, Math.max(3, c[0] - w / 2));
+     const y = where === "left" ? Math.min(cv.height - 4, Math.max(12, c[1] - 3)) : 13;
+     cx.fillStyle = "rgba(11,11,12,0.72)"; cx.fillRect(x - 2, y - 10, w + 4, 13); cx.fillStyle = "rgba(210,215,220,0.92)"; cx.fillText(label, x, y); }};
+   for (let v = Math.ceil(dmin / dstep) * dstep; v <= dmax; v += dstep) {{ const pts = [];   // constant Dec
+     for (let i = 0; i < nI; i++) for (let j = 0; j < nJ - 1; j++) {{ const a = g.dec[j][i], b = g.dec[j + 1][i];
+       if ((a - v) * (b - v) <= 0 && a !== b) {{ pts.push([g.xs[i], g.ys[j] + (v - a) / (b - a) * (g.ys[j + 1] - g.ys[j])]); break; }} }}
+     line(pts, dms(v).replace(/\\.\\d$/, "").replace(/:00$/, ""), "left"); }}
+   for (let v = Math.ceil((ra0 + rmin) / rstep) * rstep - ra0; v <= rmax; v += rstep) {{ const pts = [];   // constant RA
+     for (let j = 0; j < nJ; j++) for (let i = 0; i < nI - 1; i++) {{ const a = un(g.ra[j][i]), b = un(g.ra[j][i + 1]);
+       if ((a - v) * (b - v) <= 0 && a !== b) {{ pts.push([g.xs[i] + (v - a) / (b - a) * (g.xs[i + 1] - g.xs[i]), g.ys[j]]); break; }} }}
+     line(pts, hms(((v + ra0) % 360 + 360) % 360).replace(/\\.\\d\\d$/, "").replace(/:00$/, ""), "top"); }}
+   // compass (N and E from the solution) and scale bar, bottom right
+   const q0 = toImg(cv.width / 2, cv.height / 2), p0 = sky(q0[0], q0[1]), p1 = sky(q0[0] + 1, q0[1]), p2 = sky(q0[0], q0[1] + 1);
+   const a = (un(p1[0]) - un(p0[0])) * cosd, b = (un(p2[0]) - un(p0[0])) * cosd, c = p1[1] - p0[1], d = p2[1] - p0[1], det = a * d - b * c;
+   if (Math.abs(det) > 0) {{ const n = [-b / det, a / det], e = [d / det, -c / det];   // image vectors of +Dec and +RA
+     const ox_ = cv.width - 46, oy_ = cv.height - 56, L = 26;
+     const arrow = (v, t) => {{ const m = Math.hypot(v[0], v[1]) || 1, ex = ox_ + v[0] / m * L, ey = oy_ + v[1] / m * L;
+       cx.strokeStyle = cx.fillStyle = "rgba(226,162,59,0.95)"; cx.lineWidth = 1.4; cx.beginPath(); cx.moveTo(ox_, oy_); cx.lineTo(ex, ey); cx.stroke();
+       cx.font = "11px 'Segoe UI', system-ui, sans-serif"; cx.fillText(t, ex + v[0] / m * 6 - 3, ey + v[1] / m * 6 + 4); }};
+     arrow(n, "N"); arrow(e, "E"); }}
+   const fieldArc = g.W * g.scale / 60 / (s * g.W / cv.width);
+   const lenArc = nice(fieldArc / 6, [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60]), px = lenArc * 60 / g.scale * s;
+   cx.strokeStyle = cx.fillStyle = "rgba(220,224,228,0.9)"; cx.lineWidth = 1.5; cx.beginPath();
+   cx.moveTo(cv.width - 14 - px, cv.height - 14); cx.lineTo(cv.width - 14, cv.height - 14); cx.stroke();
+   cx.font = "11px 'Cascadia Mono', Consolas, monospace"; const lab = lenArc >= 1 ? lenArc + "'" : Math.round(lenArc * 60) + '"';
+   cx.fillText(lab, cv.width - 14 - cx.measureText(lab).width, cv.height - 19);
+   cx.restore(); }}
  const COLOURS = {{"PN": "#F2D27A", "possible PN": "#F2D27A", "H II region": "#E2694F", "SNR": "#C98BD9",
                    "possible SNR": "#C98BD9", "reflection nebula": "#8FB3C9", "your catalogue": "#8CC084",
                    "planetarynebulae.net": "#F7E3A8"}};
@@ -968,7 +1020,9 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    const parts = Object.keys(n).map((k) => '<span style="color:' + colour(k) + '">' + k + " " + n[k] + "</span>");
    $("G").innerHTML = parts.length ? "catalogued here: " + parts.join(" · ") + ' <span style="color:#6E6E73">(anything glowing without a marker is not in these lists)</span>'
                                    : '<span style="color:#6E6E73">no catalogued nebulae in this image</span>'; }}
- function readout(q) {{ const p = sky(q[0], q[1]);
+ function wsReadout(p, q) {{ const el = document.querySelector(".ws-readout"); if (!el) return;   // Session 33: status bar
+   el.innerHTML = "α <b>" + hms(p[0]) + "</b>&nbsp;&nbsp; δ <b>" + dms(p[1]) + "</b>&nbsp;&nbsp; x, y <b>" + q[0].toFixed(0) + ", " + q[1].toFixed(0) + "</b>"; }}
+ function readout(q) {{ const p = sky(q[0], q[1]); wsReadout(p, q);
    $("C").textContent = "RA " + hms(p[0]) + "   Dec " + dms(p[1]) + "   (" + p[0].toFixed(5) + ", " + p[1].toFixed(5) + ")   x " +
      q[0].toFixed(1) + " y " + q[1].toFixed(1) + "   zoom x" + (s * g.W / cv.width).toFixed(1) + nearKnown(q); }}
  function pos(ev) {{ const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) * cv.width / r.width, (ev.clientY - r.top) * cv.height / r.height]; }}
@@ -995,7 +1049,7 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    const f = ev.deltaY < 0 ? 1.25 : 0.8, smin = Math.min(cv.width / g.W, cv.height / g.H);
    s = Math.min(Math.max(s * f, smin), 16); ox = q[0] + 0.5 - m[0] / s; oy = q[1] + 0.5 - m[1] / s;
    readout(toImg(m[0], m[1])); draw(); }}, {{passive: false}});
- $("F").onclick = fit; $("O").onchange = draw; legend(); $("X").onclick = () => {{ pins = []; circ = null; $("P").textContent = ""; $("K").textContent = ""; draw(); }};
+ $("F").onclick = fit; $("O").onchange = draw; $("R").onchange = draw; legend(); $("X").onclick = () => {{ pins = []; circ = null; $("P").textContent = ""; $("K").textContent = ""; draw(); }};
  $("Q").onclick = () => {{ circleMode = !circleMode; $("Q").classList.toggle("al-circle-on", circleMode);
    $("Q").style.background = circleMode ? "#E2694F" : ""; $("Q").style.color = circleMode ? "#fff" : ""; $("Q").textContent = circleMode ? "Circle: on" : "Circle";
    $("K").textContent = circleMode ? "Circle tool: click the nebula, or press and drag outwards to its edge; shift + wheel or the slider changes the size" : ""; }};

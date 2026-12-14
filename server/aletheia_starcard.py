@@ -224,7 +224,7 @@ def relation_html(f):
                          f"= score {r.get('score') or 0:.2f}"))
     if not rows:
         return ""
-    return "<div class='al-sc-h' style='margin-top:10px'>THE STAR AND THE NEBULA</div><table class='al-sc-t'>" + "".join(rows) + "</table>"
+    return "<div class='al-sc-h' style='margin-top:10px'>The star and the nebula</div><table class='al-sc-t'>" + "".join(rows) + "</table>"
 
 
 def compare_html(facts, chosen):
@@ -248,7 +248,7 @@ def compare_html(facts, chosen):
                  f"{sc:.2f}" if sc is not None else "-"]
         style = " style='background:#1F2630;color:#E8A33D'" if i == chosen else ""
         rows.append(f"<tr{style}>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
-    return ("<div class='al-sc-h' style='margin-top:10px'>ALL CANDIDATES</div><table class='al-sc-t'>" + head
+    return ("<div class='al-sc-h' style='margin-top:10px'>All candidates</div><table class='al-sc-t'>" + head
             + "".join(rows) + "</table>")
 
 
