@@ -624,6 +624,24 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
                 engine_ran = bool(getattr(exc, "engine_ran", False))
                 quick_note = " ".join(str(exc).split())[:160]
                 progress(f"local solve did not work ({quick_note})")
+        # Session 32: no position, but the whole-sky index files are on this computer: the astrometry.net
+        # engine searches the whole sky here, like the website does
+        if w is None and centre_guess is None and index_dirs is not None:
+            try:
+                import aletheia_index as ix
+                if ix.sky_ready(index_dirs[0]):
+                    width_am = (max(disp.shape) * scale_guess / 60.0) if scale_guess else None
+                    res = ix.solve_sky(find_stars(disp, nmax=200), disp.shape, index_dirs[0], progress,
+                                       width_arcmin=width_am if not scale_from_memory else None)
+                    w, k = res["wcs"], 1
+                    method = (f"astrometry.net engine on this computer, whole sky ({res['stage']}, "
+                              f"{res['matched']} stars matched, {res['seconds']:.0f} s)")
+            except StopRequested:
+                raise
+            except Exception as exc:
+                note = " ".join(str(exc).split())[:160]
+                quick_note = (quick_note + "; " if quick_note else "") + f"whole-sky engine: {note}"
+                progress(f"whole-sky solve did not work ({note})")
         # Session 31b: ASTAP on this computer, when installed: solves with or without a position, offline, so
         # astrometry.net (a website that can be down) is only the last resort.
         if w is None:

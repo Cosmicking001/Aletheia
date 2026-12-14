@@ -492,8 +492,120 @@ def solve_blind(xy, shape, folders, progress=print, fetch=None):
     raise RuntimeError("no match on the whole sky (a blind solve only works for fields wider than about 40')")
 
 
-if __name__ == "__main__":   # the engine's own process (see run_engine)
+# ------------------------------------------------------------------------------------------- whole sky (Session 32)
+# All tiles of the sky for the field sizes amateurs use, downloaded once into a folder of your choice (on the PC:
+# E:\Document aletheia\astrometry-index). With them any picture solves on this computer with no position at all,
+# like the astrometry.net website. Groups are tried most common field size first.
+SKY_GROUPS = (
+    ("fields 15' to 1 deg", [("5200", 3), ("5200", 4)], 15, 60),
+    ("fields 9' to 25'", [("5200", 2)], 9, 25),
+    ("fields 30' to 2 deg", [("5200", 5), ("5200", 6)], 30, 120),
+    ("fields over 1 deg", [("4100", s) for s in range(8, 20)], 60, 1e9),
+    ("fields 5' to 14'", [("5200", 1)], 5, 14),
+)
+SKY_BATCH_MB = 1600       # index files given to one engine run (keeps memory use moderate)
+SKY_RUN_S = 60            # one engine run on one batch
+SKY_TOTAL_S = 900         # everything, when the field size is unknown
+
+
+def sky_files(groups=SKY_GROUPS):
+    """[(url, file name, approximate MB)] for every tile of every group."""
+    out, seen = [], set()
+    for _, files, _, _ in groups:
+        for series, s in files:
+            hps = [None] if NSIDE[series] == 0 else range(12 * 4 ** (NSIDE[series] - 1) if NSIDE[series] else 1)
+            for hp in hps:
+                url = URLS[series].format(s=s) if hp is None else URLS[series].format(s=s, hp=hp)
+                name = url.rsplit("/", 1)[1]
+                if name not in seen:
+                    seen.add(name)
+                    out.append((url, name, SIZE_MB.get((series, s), 10)))
+    return out
+
+
+def sky_status(folder, groups=SKY_GROUPS):
+    """{group name: (files present, files needed)}"""
+    folder = Path(folder)
+    out = {}
+    for g in groups:
+        names = [n for _, n, _ in sky_files([g])]
+        have = sum(1 for n in names if (folder / n).exists() and (folder / n).stat().st_size % 2880 == 0)
+        out[g[0]] = (have, len(names))
+    return out
+
+
+def sky_ready(folder):
+    return any(h for h, _n in sky_status(folder).values())
+
+
+def _batches(paths, limit_mb=SKY_BATCH_MB):
+    out, cur, size = [], [], 0.0
+    for p in paths:
+        mb = p.stat().st_size / 1e6
+        if cur and size + mb > limit_mb:
+            out.append(cur)
+            cur, size = [], 0.0
+        cur.append(p)
+        size += mb
+    if cur:
+        out.append(cur)
+    return out
+
+
+def solve_sky(xy, shape, folder, progress=print, width_arcmin=None, limit_total_s=SKY_TOTAL_S):
+    """No position: the whole sky, group by group (only the group for the field size when it is known)."""
+    if len(xy) < 8:
+        raise RuntimeError(f"only {len(xy)} stars found in the image; the engine needs at least 8")
+    folder, longest, t0 = Path(folder), float(max(shape)), time.time()
+    groups = list(SKY_GROUPS)
+    if width_arcmin:
+        fit = [g for g in groups if g[2] * 0.8 <= width_arcmin <= g[3] * 1.25]
+        groups = fit or groups
+    tried, ran = [], False
+    for gi, (name, _files, fmin, fmax) in enumerate(groups, 1):
+        paths = [folder / n for _, n, _ in sky_files([(name, _files, fmin, fmax)])]
+        paths = [p for p in paths if p.exists() and p.stat().st_size % 2880 == 0]
+        if not paths:
+            tried.append(f"{name} (not downloaded)")
+            continue
+        if width_arcmin:
+            lo, hi = 0.85 * width_arcmin * 60.0 / longest, 1.15 * width_arcmin * 60.0 / longest
+        else:
+            lo, hi = 0.6 * fmin * 60.0 / longest, min(MAX_SCALE, 1.6 * fmax * 60.0 / longest)
+        batches = _batches(paths)
+        for bi, batch in enumerate(batches, 1):
+            if time.time() - t0 > limit_total_s:
+                tried.append(f"{name} (time up)")
+                break
+            progress(f"whole-sky solve on this computer, {name} (group {gi} of {len(groups)}, part {bi} of "
+                     f"{len(batches)}, {time.time() - t0:.0f} s so far)...")
+            try:
+                res = run_engine(xy, batch, None, None, -1.0, (lo, hi), SKY_RUN_S, 60)
+                ran = True
+            except TimeoutError:
+                ran = True
+                continue
+            if res is not None:
+                w, lo_, nm = res
+                return dict(wcs=w, logodds=lo_, matched=nm, stage=f"whole sky, {name}",
+                            seconds=round(time.time() - t0, 1))
+        else:
+            tried.append(name)
+    exc = RuntimeError("no match on the whole sky with the index files on this computer (tried "
+                       + ", ".join(tried) + ")")
+    exc.engine_ran = ran
+    raise exc
+
+
+if __name__ == "__main__":
     import json
     import sys
-    _job = json.loads(Path(sys.argv[1]).read_text())
-    Path(sys.argv[2]).write_text(json.dumps(_engine_job(_job)))
+    if len(sys.argv) > 1 and sys.argv[1] == "sky-list":          # file list for the download script
+        for url, name, mb in sky_files():
+            print(f"{url}\t{name}\t{mb}")
+    elif len(sys.argv) > 2 and sys.argv[1] == "sky-status":
+        for k, (h, n) in sky_status(sys.argv[2]).items():
+            print(f"  {k}: {h} of {n} files")
+    else:                                                         # the engine's own process (see run_engine)
+        _job = json.loads(Path(sys.argv[1]).read_text())
+        Path(sys.argv[2]).write_text(json.dumps(_engine_job(_job)))

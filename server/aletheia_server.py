@@ -92,6 +92,15 @@ def _app_class():
             return self.base / "library", None
 
         def _index_dirs(self):
+            # Session 32: the whole-sky index files live on a big drive (config/index_folder.txt, or the
+            # usual folder on E:), not on the system disk
+            try:
+                cfg = (self.base / "config" / "index_folder.txt").read_text().strip()
+            except OSError:
+                cfg = ""
+            for cand in (cfg, "/mnt/e/Document aletheia/astrometry-index"):
+                if cand and Path(cand).is_dir():
+                    return Path(cand), None
             return self.base / "index", None
 
         def _services(self):
