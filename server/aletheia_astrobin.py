@@ -50,6 +50,8 @@ DEFAULTS = {
                      r'"download_limitation"\s*:\s*0'],
     "download_url": [r'"(https://cdn\.astrobin\.com/[^"]+?\.(?:jpg|jpeg|png|tif|tiff))"'],
     "hour": 1,                       # nightly sweep start, local time
+    "min_hours": 7.0,                # deep images only: total integration at least this many hours
+    "max_bortle": 5,                 # skip images that state a sky brighter than this (unknown sky is kept)
     "areas": [],                     # constellations swept in turn, e.g. ["Cassiopeia", "Cepheus"]
 }
 NOT_IDS = {"search", "forum", "images", "groups", "explor", "api", "users"}
@@ -189,7 +191,13 @@ def read_image_page(html, url, cfg):
             if m:
                 dl = m.group(1)
                 break
-    return dict(url=url, title=_unescape(title)[:200], photographer=who,
+    hours = 0.0
+    for m in re.finditer(r"(?:Integration|Totals?|Total exposure|Total integration)[^0-9]{0,25}(\d+(?:[.,]\d+)?)\s*h"
+                         r"(?:\s*(\d+)\s*(?:m|′|'|min))?", text, re.I):
+        hours = max(hours, float(m.group(1).replace(",", ".")) + (int(m.group(2)) / 60.0 if m.group(2) else 0.0))
+    bortle = re.search(r"Bortle[^0-9]{0,12}(\d)", text, re.I)
+    return dict(url=url, title=_unescape(title)[:200], photographer=who, hours=round(hours, 2),
+                bortle=int(bortle.group(1)) if bortle else None,
                 tags=narrowband_tags(f"{title} {text[:6000]}"),
                 ra=ra.group(1) if ra else "", dec=dec.group(1) if dec else "",
                 download_allowed=bool(allowed and dl), download_url=dl,
@@ -254,6 +262,13 @@ def sweep(base, constellation, progress=print, get=None, download=None, check=No
             info = read_image_page(b.get(url).text, url, cfg)
             info.update(id=h, constellation=constellation, checked=dt.date.today().isoformat(),
                         status="link only")
+            if info["tags"] and info["hours"] < float(cfg.get("min_hours", 0)):   # deep images only
+                info["status"] = (f"skipped: {info['hours']:.1f} h integration (under {cfg['min_hours']:g} h)"
+                                  if info["hours"] else "skipped: integration time not stated")
+                info["tags_seen"], info["tags"] = info["tags"], []
+            elif info["tags"] and info["bortle"] and info["bortle"] > int(cfg.get("max_bortle", 9)):
+                info["status"] = f"skipped: Bortle {info['bortle']} sky"
+                info["tags_seen"], info["tags"] = info["tags"], []
             if info["tags"] and info["download_allowed"] and download is not None:
                 try:
                     if b.left() <= 0:
@@ -265,7 +280,7 @@ def sweep(base, constellation, progress=print, get=None, download=None, check=No
                     info["status"] = f"download failed ({type(e).__name__})"
             elif info["tags"] and not info["download_allowed"]:
                 info["status"] = "link only: downloads switched off, ask the photographer"
-            elif not info["tags"]:
+            elif not info["tags"] and not info.get("tags_seen"):
                 info["status"] = "not narrowband, skipped"
             seen[h] = info["status"]
             if info["tags"]:
@@ -321,3 +336,29 @@ def queue_html(base, limit=60):
         f"<td>{_h.escape(i.get('constellation', ''))}</td><td>{_h.escape(i['status'])}</td></tr>" for i in q)
     return ("<table class='al-table'><tr><th>Image</th><th>Photographer</th><th>Filters</th><th>Area</th>"
             f"<th>Status</th></tr>{rows}</table>")
+
+
+def ask_drafts(base, day=None):
+    """Draft messages, one per photographer, for deep narrowband images whose downloads are off. You send them
+    yourself on AstroBin. Written to results/sweep/<day>/ask_photographers.txt and returned."""
+    st = state(base)
+    day = day or dt.date.today().isoformat()
+    by = {}
+    for i in st.get("queue", []):
+        if i.get("checked") == day and i["status"].startswith("link only"):
+            by.setdefault(i.get("photographer") or "(photographer not found)", []).append(i)
+    out = []
+    for who, items in by.items():
+        links = "\n".join(f"  - {i['title'][:70]} ({', '.join(i['tags'])}, {i.get('hours', 0):.0f} h): {i['url']}"
+                          for i in items)
+        out.append(f"To: {who}\n\nHello {who.split()[0] if who[0] != '(' else ''},\n\nYour deep narrowband "
+                   f"image{'s' if len(items) > 1 else ''} below caught our eye while we search for new planetary "
+                   f"nebula candidates:\n{links}\n\nWould you allow us to download "
+                   f"{'them' if len(items) > 1 else 'it'} for this research only? Nothing is published or shared, "
+                   "and if anything new turns up you will be credited as the photographer and included in the report "
+                   "and any designation.\n\nThank you and clear skies.\n" + "-" * 60)
+    if out:
+        d = Path(base) / "results" / "sweep" / day
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "ask_photographers.txt").write_text("\n\n".join(out), encoding="utf-8")
+    return out

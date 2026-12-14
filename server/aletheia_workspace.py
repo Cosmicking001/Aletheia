@@ -808,7 +808,11 @@ def _astrobin_box(ui, base):
             if ab.Budget(base, ab.settings(base)).left() <= 0:
                 break
             out.append(ab.sweep(base, area, progress=say, download=ab.downloader(base), check=check))
+        asks = ab.ask_drafts(base)   # before finish_day, so the drafts are copied to Reports too
         n, rows = swp.finish_day(base, reports())
+        if asks:
+            out.append(f"{len(asks)} draft messages to photographers whose downloads are off: "
+                       "ask_photographers.txt in the day folder.")
         out.append(f"{n} images checked today, {len(rows)} potential objects of interest. "
                    f"Day list: Reports/Sweep/{_dt.date.today().isoformat()}/index.html")
         return " ".join(out)
