@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 FILE = ("data", "image_credits.json")
-PERMISSION = ["Your own image", "Photographer agreed", "Asked, waiting", "Not asked yet"]
+PERMISSION = ["Your own image", "Photographer agreed", "Download allowed on AstroBin", "Asked, waiting", "Not asked yet"]
 
 
 def _path(base):
@@ -56,6 +56,8 @@ def line(rec):
     perm = rec.get("permission", "")
     if perm == "Photographer agreed":
         out += ", used with permission"
+    elif perm == "Download allowed on AstroBin":
+        out += ", downloads allowed by the photographer on AstroBin"
     elif perm == "Your own image":
         out += ", own image"
     elif perm:

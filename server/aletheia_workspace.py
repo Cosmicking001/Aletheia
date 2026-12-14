@@ -11,6 +11,9 @@ Every button here is the app's own button (so every handler, every disabled stat
 keeps working); this module only places them, names them shortly, gives them icons and a new skin. The
 menus and keyboard shortcuts press the same buttons. Night mode turns the whole screen, images included, red.
 """
+import json
+from pathlib import Path
+
 import ipywidgets as W
 
 import aletheia_app as app_mod
@@ -609,6 +612,7 @@ def apply(ui, base, extra_panels=()):
     options = W.VBox([_h("Searching", "options"), ui.mine_auto, *cut_zone,
                       _h("Compare and emission", "compare"), ui.mine_cmp_mode, ui.mine_neb_mode,
                       _h("Results", "table"), ui.show_marks,
+                      _h("AstroBin sweep", "surveys"), _astrobin_box(ui, base),
                       _h("Maintenance", "health"), W.HBox([ui.lib_btn, ui.health_btn], layout=lay(gap="8px", flex_flow="row wrap"))])
     _btn(ui.lib_btn, "Sky library", "library")
     _btn(ui.health_btn, "Health check", "health")
@@ -735,6 +739,88 @@ def apply(ui, base, extra_panels=()):
     mode("image")
     ui._pipe_refresh()
     return ui
+
+
+def _astrobin_box(ui, base):
+    """Session 36: the slow nightly AstroBin sweep (agreed pace, downloads only where the photographer allows)."""
+    import threading
+    import aletheia_astrobin as ab
+    cfg = ab.settings(base)
+    agreed = W.Text(value=ab.permission(base), placeholder="Who at AstroBin agreed, and when")
+    agreed.tooltip = "Kept as the record of the agreement. The sweep does not run while this is empty."
+    agreed.continuous_update = False
+    agreed.observe(lambda ch: ab.set_permission(base, ch["new"]), names="value")
+    where = W.Text(placeholder="Constellation, e.g. Cassiopeia")
+    daily = W.BoundedIntText(value=cfg["daily"], min=1, max=ab.HARD_MAX, description="Pages a day")
+    daily.tooltip = f"At most {ab.HARD_MAX}. Each page is one request, {ab.DELAY_S:.0f} s apart."
+    test = W.Button(description="Test connection")
+    go = W.Button(description="Sweep now")
+    go.add_class("ic-run")
+    msg = W.HTML()
+    table = W.HTML(ab.queue_html(base))
+    for w in (agreed, where, daily):
+        w.layout.width = "100%"
+    running = {"on": False}
+
+    def save_daily(_=None):
+        p = Path(base) / "config" / "astrobin.json"
+        try:
+            c = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            c = {}
+        c["daily"] = int(daily.value)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(c, indent=1), encoding="utf-8")
+    daily.observe(save_daily, names="value")
+
+    def run(job):
+        if running["on"]:
+            msg.value = "<span class='ws-note'>Already running</span>"
+            return
+        if not ab.permission(base):
+            msg.value = "<span class='ws-note'>First fill in who at AstroBin agreed, and when (top box).</span>"
+            return
+        running["on"] = True
+        test.disabled = go.disabled = True
+
+        def work():
+            try:
+                out = job()
+            except Exception as exc:
+                out = f"Stopped: {type(exc).__name__}: {exc}"
+            msg.value = f"<span class='ws-note'>{tidy(out)}</span>"
+            table.value = ab.queue_html(base)
+            try:
+                ui._mine_list()
+            except Exception:
+                pass
+            test.disabled = go.disabled = False
+            running["on"] = False
+        threading.Thread(target=work, daemon=True).start()
+
+    def say(t):
+        msg.value = f"<span class='ws-note'>{t}</span>"
+
+    def do_test(_):
+        out_dir = getattr(ui, "_reports_dir", lambda: None)()
+        out_dir = (out_dir / "astrobin-probe") if out_dir else None
+        say("Testing: 2 requests, about 30 s...")
+        run(lambda: ab.probe(base, where.value.strip() or "Cassiopeia", out_dir=out_dir))
+
+    def do_sweep(_):
+        c = where.value.strip()
+        if not c:
+            say("Type a constellation first")
+            return
+        say(f"Sweeping {c} slowly ({ab.DELAY_S:.0f} s between pages). You can keep working.")
+        run(lambda: ab.sweep(base, c, progress=say, download=ab.downloader(base)))
+    test.on_click(do_test)
+    go.on_click(do_sweep)
+    btns = W.HBox([test, go])
+    btns.layout.flex_flow, btns.layout.gap = "row wrap", "8px"
+    box = W.VBox([agreed, where, daily, btns, msg, table])
+    box.add_class("ws-credit")
+    return box
 
 
 def _credit_box(ui, base):

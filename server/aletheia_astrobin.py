@@ -1,0 +1,314 @@
+"""
+aletheia_astrobin: a slow nightly sweep of AstroBin for narrowband images (Session 36)
+
+Private research use, at the pace agreed with AstroBin by the user: a few dozen pages a night, never more than
+HARD_MAX in a day, one request every DELAY_S seconds, a clear name in every request, and it stops at once if the
+site says "slow down" or "no". It reads public image pages only.
+
+What it keeps:
+- for every image: its link, title, photographer, filters, position if shown, and whether the photographer
+  allows downloads;
+- the picture itself ONLY when the photographer allows downloads. Otherwise only the link is listed, for you to
+  look at and ask the photographer;
+- each downloaded image goes into Aletheia/uploads (named astrobin_...) with its credit already filled in (image_credits.json).
+
+Before it runs, Aletheia/config/astrobin_permission.txt must say who at AstroBin agreed and when.
+
+The page formats are read with patterns kept in config/astrobin.json, so they can be adjusted without new code
+after "test connection" (probe) has saved sample pages.
+"""
+import datetime as dt
+import json
+import re
+import time
+from pathlib import Path
+from urllib.parse import quote_plus
+
+AGENT = ("Aletheia private research tool (planetary nebula candidate search by Utkarsh Mishra, "
+         "Shooting Stars Astrophotography; slow requests as agreed with AstroBin)")
+DAILY_DEFAULT = 40
+HARD_MAX = 100          # never more pages than this in one day, whatever the settings say
+DELAY_S = 15.0          # seconds between requests
+NARROWBAND = {          # words that mark an image as narrowband in its title, filters or description
+    "Ha": [r"\bH[- ]?a(lpha)?\b", r"H[- ]?α", r"\bHα\b"],
+    "OIII": [r"\bO[- ]?III\b", r"\bO3\b", r"\[O ?III\]"],
+    "SII": [r"\bS[- ]?II\b", r"\bS2\b"],
+    "HOO": [r"\bHOO\b", r"\bHaO3\b", r"\bHa-?OIII\b", r"\bHOO\b"],
+    "SHO": [r"\bSHO\b", r"\bHSO\b"],
+    "HaLRGB": [r"\bHa-?L?RGB\b", r"\bL?RGB-?Ha\b"],
+}
+DEFAULTS = {
+    # search pages: {q} is the search text. The probe saves what these return so they can be corrected.
+    "search_urls": ["https://www.astrobin.com/search/?q={q}&d=i&t=all"],
+    "search_terms": ["{constellation} Ha", "{constellation} OIII", "{constellation} HOO", "{constellation} SHO",
+                     "{constellation} HaLRGB", "{constellation} narrowband"],
+    "image_page": "https://app.astrobin.com/i/{hash}",
+    # patterns that find image ids in a search page
+    "id_patterns": [r"app\.astrobin\.com/i/([a-z0-9]{6})\b", r'href="/i/([a-z0-9]{6})"', r'href="/([a-z0-9]{6})/"',
+                    r"astrobin\.com/([a-z0-9]{6})/"],
+    # what on an image page says downloads are allowed
+    "download_yes": [r"\bDownload\b[^<]{0,40}(original|full|HD|resolution)", r'"downloadLimitation"\s*:\s*"EVERYBODY"',
+                     r'"download_limitation"\s*:\s*0'],
+    "download_url": [r'"(https://cdn\.astrobin\.com/[^"]+?\.(?:jpg|jpeg|png|tif|tiff))"'],
+}
+NOT_IDS = {"search", "forum", "images", "groups", "explor", "api", "users"}
+
+
+# ----------------------------------------------------------------- settings and bookkeeping
+def _dir(base):
+    d = Path(base) / "results" / "astrobin"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def settings(base):
+    cfg = dict(DEFAULTS)
+    p = Path(base) / "config" / "astrobin.json"
+    try:
+        cfg.update(json.loads(p.read_text(encoding="utf-8")))
+    except Exception:
+        pass
+    cfg["daily"] = max(1, min(int(cfg.get("daily", DAILY_DEFAULT)), HARD_MAX))
+    return cfg
+
+
+def permission(base):
+    """The note of who at AstroBin agreed and when. Empty means the sweep does not run."""
+    p = Path(base) / "config" / "astrobin_permission.txt"
+    try:
+        return p.read_text(encoding="utf-8").strip()
+    except Exception:
+        return ""
+
+
+def set_permission(base, text):
+    p = Path(base) / "config" / "astrobin_permission.txt"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text((text or "").strip() + "\n", encoding="utf-8")
+
+
+def state(base):
+    try:
+        return json.loads((_dir(base) / "state.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {"day": "", "used": 0, "seen": {}, "queue": [], "stopped": ""}
+
+
+def save_state(base, st):
+    p = _dir(base) / "state.json"
+    tmp = p.with_suffix(".part")
+    tmp.write_text(json.dumps(st, indent=1, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(p)
+
+
+class Budget:
+    """Counts every request against today's allowance and keeps the pace."""
+
+    def __init__(self, base, cfg, get=None):
+        self.base, self.cfg, self.st = base, cfg, state(base)
+        today = dt.date.today().isoformat()
+        if self.st.get("day") != today:
+            self.st.update(day=today, used=0, stopped="")
+        self.last = 0.0
+        if get is None:
+            import requests
+            s = requests.Session()
+            s.headers["User-Agent"] = AGENT
+            get = lambda url: s.get(url, timeout=60)
+        self._get = get
+
+    def left(self):
+        return self.cfg["daily"] - self.st["used"] if not self.st.get("stopped") else 0
+
+    def get(self, url):
+        if self.left() <= 0:
+            raise StopIteration("today's allowance is used")
+        wait = DELAY_S - (time.time() - self.last)
+        if wait > 0:
+            time.sleep(wait)
+        self.last = time.time()
+        self.st["used"] += 1
+        r = self._get(url)
+        code = getattr(r, "status_code", 200)
+        if code in (403, 429, 503):   # the site says no or slow down: stop for today
+            self.st["stopped"] = f"AstroBin answered {code} at {dt.datetime.now():%H:%M}; stopped for today"
+            save_state(self.base, self.st)
+            raise StopIteration(self.st["stopped"])
+        if code >= 400:
+            raise RuntimeError(f"HTTP {code}")
+        return r
+
+
+# ----------------------------------------------------------------- reading pages
+def find_ids(html, cfg):
+    out = []
+    for pat in cfg["id_patterns"]:
+        for h in re.findall(pat, html):
+            if h not in out and h not in NOT_IDS and not h.isdigit():
+                out.append(h)
+    return out
+
+
+def _meta(html, prop):
+    m = re.search(rf'<meta[^>]+(?:property|name)="{re.escape(prop)}"[^>]+content="([^"]*)"', html) or \
+        re.search(rf'<meta[^>]+content="([^"]*)"[^>]+(?:property|name)="{re.escape(prop)}"', html)
+    return _unescape(m.group(1)) if m else ""
+
+
+def _unescape(t):
+    import html as _h
+    return _h.unescape(t or "").strip()
+
+
+def _text(html):
+    t = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", html, flags=re.S | re.I)
+    return _unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t)))
+
+
+def narrowband_tags(text):
+    return [k for k, pats in NARROWBAND.items() if any(re.search(p, text, re.I) for p in pats)]
+
+
+def read_image_page(html, url, cfg):
+    """What an image page tells us. Everything not found stays empty (we never guess)."""
+    text = _text(html)
+    title = _meta(html, "og:title") or (re.search(r"<title>([^<]*)</title>", html, re.I) or [None, ""])[1]
+    who = ""
+    m = re.search(r'"(?:userDisplayName|user_display_name|photographer)"\s*:\s*"([^"]+)"', html) or \
+        re.search(r"\bby ([A-Z][^|<\n]{1,60}?)\s*(?:\||-|<|$)", _unescape(title or ""))
+    if m:
+        who = _unescape(m.group(1))
+    ra = re.search(r"RA[^0-9]{0,12}(\d{1,2}h\s?\d{1,2}m\s?\d{1,2}(?:[.,]\d+)?s?(?:\.\d+)?)", text)
+    dec = re.search(r"DEC?[^0-9+\-−]{0,12}([+\-−]?\d{1,2}°\s?\d{1,2}′\s?\d{1,2}(?:[.,]\d+)?″?(?:\.\d+)?)", text, re.I)
+    allowed = any(re.search(p, html, re.I) for p in cfg["download_yes"])
+    dl = ""
+    if allowed:
+        for p in cfg["download_url"]:
+            m = re.search(p, html)
+            if m:
+                dl = m.group(1)
+                break
+    return dict(url=url, title=_unescape(title)[:200], photographer=who,
+                tags=narrowband_tags(f"{title} {text[:6000]}"),
+                ra=ra.group(1) if ra else "", dec=dec.group(1) if dec else "",
+                download_allowed=bool(allowed and dl), download_url=dl,
+                image=_meta(html, "og:image"))
+
+
+# ----------------------------------------------------------------- the two actions
+def probe(base, constellation="Cassiopeia", get=None, out_dir=None):
+    """Test connection: one search page and one image page, saved raw so the reader can be checked.
+    Uses 2 requests of today's allowance."""
+    if not permission(base):
+        return "Not run: fill in who at AstroBin agreed, and when (Options > AstroBin sweep)."
+    cfg = settings(base)
+    b = Budget(base, cfg, get)
+    out = Path(out_dir) if out_dir else _dir(base)
+    out.mkdir(parents=True, exist_ok=True)
+    notes = []
+    try:
+        url = cfg["search_urls"][0].format(q=quote_plus(f"{constellation} Ha OIII"))
+        r = b.get(url)
+        (out / "probe_search.html").write_text(r.text, encoding="utf-8")
+        ids = find_ids(r.text, cfg)
+        notes.append(f"search page: {len(r.text) // 1024} KB, {len(ids)} image ids found")
+        if ids:
+            iurl = cfg["image_page"].format(hash=ids[0])
+            r2 = b.get(iurl)
+            (out / "probe_image.html").write_text(r2.text, encoding="utf-8")
+            info = read_image_page(r2.text, iurl, cfg)
+            notes.append(f"image page {ids[0]}: title '{info['title'][:60]}', photographer "
+                         f"'{info['photographer'] or 'not found'}', tags {', '.join(info['tags']) or 'none'}, "
+                         f"downloads {'allowed' if info['download_allowed'] else 'not allowed or not found'}")
+    except StopIteration as e:
+        notes.append(str(e))
+    except Exception as e:
+        notes.append(f"failed: {type(e).__name__}: {e}")
+    save_state(base, b.st)
+    return ". ".join(notes) + f". Saved in {out}."
+
+
+def sweep(base, constellation, progress=print, get=None, download=None):
+    """One night's sweep: search pages for narrowband images of the constellation, then image pages, until the
+    day's allowance is used. Returns a short summary. Downloads only images whose photographer allows it."""
+    if not permission(base):
+        return "Not run: fill in who at AstroBin agreed, and when (Options > AstroBin sweep)."
+    cfg = settings(base)
+    b = Budget(base, cfg, get)
+    seen = b.st.setdefault("seen", {})
+    found, new = [], []
+    try:
+        for term in cfg["search_terms"]:
+            if b.left() <= max(5, cfg["daily"] // 3):   # keep most of the allowance for image pages
+                break
+            q = term.format(constellation=constellation)
+            r = b.get(cfg["search_urls"][0].format(q=quote_plus(q)))
+            ids = [h for h in find_ids(r.text, cfg) if h not in seen and h not in found]
+            found += ids
+            progress(f"AstroBin: '{q}' gave {len(ids)} new images ({b.left()} requests left today)")
+        for h in found:
+            if b.left() <= 0:
+                break
+            url = cfg["image_page"].format(hash=h)
+            info = read_image_page(b.get(url).text, url, cfg)
+            info.update(id=h, constellation=constellation, checked=dt.date.today().isoformat(),
+                        status="link only")
+            if info["tags"] and info["download_allowed"] and download is not None:
+                try:
+                    if b.left() <= 0:
+                        raise StopIteration("today's allowance is used")
+                    b.st["used"] += 1          # the download counts as a request too
+                    info["file"] = download(info)
+                    info["status"] = "downloaded"
+                except Exception as e:
+                    info["status"] = f"download failed ({type(e).__name__})"
+            elif info["tags"] and not info["download_allowed"]:
+                info["status"] = "link only: downloads switched off, ask the photographer"
+            elif not info["tags"]:
+                info["status"] = "not narrowband, skipped"
+            seen[h] = info["status"]
+            if info["tags"]:
+                b.st.setdefault("queue", []).append(info)
+                new.append(info)
+            progress(f"AstroBin: {h} {info['title'][:50]} [{', '.join(info['tags']) or '-'}] {info['status']}")
+    except StopIteration as e:
+        progress(f"AstroBin: {e}")
+    save_state(base, b.st)
+    dl = sum(1 for i in new if i["status"] == "downloaded")
+    return (f"{constellation}: {len(new)} narrowband images found today, {dl} downloaded (allowed by their "
+            f"photographers), {len(new) - dl} listed as links. {b.st['used']} of {cfg['daily']} requests used.")
+
+
+def downloader(base, budget_get=None):
+    """Saves an allowed image into uploads/astrobin and fills in its credit."""
+    import aletheia_credits as cr
+
+    def run(info):
+        import requests
+        folder = Path(base) / "uploads"   # the image list shows this folder
+        folder.mkdir(parents=True, exist_ok=True)
+        ext = Path(info["download_url"].split("?")[0]).suffix or ".jpg"
+        safe = re.sub(r"[^A-Za-z0-9_-]+", "_", info["title"])[:50].strip("_") or info["id"]
+        dest = folder / f"astrobin_{info['id']}_{safe}{ext}"
+        time.sleep(DELAY_S)
+        r = (budget_get or (lambda u: requests.get(u, timeout=120, headers={"User-Agent": AGENT})))(
+            info["download_url"])
+        dest.write_bytes(r.content)
+        cr.put(base, dest.name, photographer=info["photographer"], link=info["url"],
+               permission="Download allowed on AstroBin")
+        return str(dest)
+    return run
+
+
+def queue_html(base, limit=60):
+    """The list for the screen: newest first, with links."""
+    import html as _h
+    q = list(reversed(state(base).get("queue", [])))[:limit]
+    if not q:
+        return "<div class='al-empty'>No AstroBin images yet. Type a constellation and press Sweep now.</div>"
+    rows = "".join(
+        f"<tr><td><a href='{_h.escape(i['url'])}' target='_blank' rel='noopener'>{_h.escape(i['title'][:60] or i['id'])}"
+        f"</a></td><td>{_h.escape(i.get('photographer') or '?')}</td><td>{', '.join(i['tags'])}</td>"
+        f"<td>{_h.escape(i.get('constellation', ''))}</td><td>{_h.escape(i['status'])}</td></tr>" for i in q)
+    return ("<table class='al-table'><tr><th>Image</th><th>Photographer</th><th>Filters</th><th>Area</th>"
+            f"<th>Status</th></tr>{rows}</table>")
