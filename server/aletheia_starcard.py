@@ -273,6 +273,124 @@ def spectrum_png(spec):
     return _png(fig)
 
 
+# ----------------------------------------------------------------------------- close-up of the star
+# Colour surveys tried in order (sharpest first); the first that covers the star is used.
+CLOSEUP_SURVEYS = [("CDS/P/DESI-Legacy-Surveys/DR10/color", "Legacy Surveys DR10 (g, r, z)"),
+                   ("CDS/P/PanSTARRS/DR1/color-i-r-g", "Pan-STARRS DR1 (g, r, i)"),
+                   ("CDS/P/DECaPS/DR2/color", "DECaPS DR2"),
+                   ("CDS/P/DSS2/color", "DSS2 colour")]
+UV_SURVEY = ("CDS/P/GALEXGR6_7/color", "GALEX (FUV blue, NUV yellow)")
+CLOSEUP_ARCSEC, CONTEXT_ARCSEC, UV_ARCSEC = 40.0, 120.0, 120.0
+_CLOSEUP_CACHE = {}
+
+
+def _fetch_rgb(hips, ra, dec, fov_arcsec, pixels, fetcher=None):
+    """A colour cutout centred on the star (North up, East left), or None when the survey has no data here."""
+    import astropy.units as u
+    from astropy.coordinates import SkyCoord
+    import aletheia_panels as pn
+    fetch = fetcher or pn._fetch
+    img = np.asarray(fetch(hips, SkyCoord(ra * u.deg, dec * u.deg), fov_arcsec / 60.0, pixels, "jpg"))
+    if img.ndim != 3 or pn._colour_coverage(img) < 0.5 or float(img[..., :3].std()) < 2:
+        return None
+    return img[..., :3]
+
+
+def closeup_images(ra, dec, fetcher=None):
+    """dict(close, context, survey, uv, uv_survey); any part may be None (no network or no coverage)."""
+    key = (round(ra, 6), round(dec, 6))
+    if key in _CLOSEUP_CACHE:
+        return _CLOSEUP_CACHE[key]
+    from concurrent.futures import ThreadPoolExecutor
+    out = dict(close=None, context=None, survey=None, uv=None, uv_survey=UV_SURVEY[1], errors=[])
+
+    def first_colour():
+        for hips, label in CLOSEUP_SURVEYS:
+            try:
+                close = _fetch_rgb(hips, ra, dec, CLOSEUP_ARCSEC, 256, fetcher)
+            except Exception as exc:
+                out["errors"].append(f"{label}: {' '.join(str(exc).split())[:60]}")
+                continue
+            if close is not None:
+                try:
+                    ctx = _fetch_rgb(hips, ra, dec, CONTEXT_ARCSEC, 300, fetcher)
+                except Exception:
+                    ctx = None
+                return close, ctx, label
+        return None, None, None
+
+    def uv():
+        try:
+            return _fetch_rgb(UV_SURVEY[0], ra, dec, UV_ARCSEC, 200, fetcher)
+        except Exception as exc:
+            out["errors"].append(f"GALEX: {' '.join(str(exc).split())[:60]}")
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fc, fu = pool.submit(first_colour), pool.submit(uv)
+        out["close"], out["context"], out["survey"] = fc.result()
+        out["uv"] = fu.result()
+    if out["close"] is not None or out["uv"] is not None:
+        _CLOSEUP_CACHE[key] = out
+    return out
+
+
+def _mark(ax, n, fov_arcsec, gap_frac=0.10, arm_frac=0.14, color="#E8A33D"):
+    """Crosshair with a gap, so the star itself stays visible."""
+    c = (n - 1) / 2.0
+    g, a = gap_frac * n, (gap_frac + arm_frac) * n
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        ax.plot([c + dx * g, c + dx * a], [c + dy * g, c + dy * a], color=color, lw=1.6)
+
+
+def _scalebar(ax, n, fov_arcsec, length_arcsec, color="#FFFFFF"):
+    px = n * length_arcsec / fov_arcsec
+    x0, y0 = 0.06 * n, 0.92 * n
+    ax.plot([x0, x0 + px], [y0, y0], color=color, lw=2)
+    ax.text(x0 + px / 2, y0 - 0.03 * n, f'{length_arcsec:g}"', color=color, ha="center", va="bottom", fontsize=8)
+
+
+def _compass(ax, n, color="#FFFFFF"):
+    x, y, L = 0.90 * n, 0.92 * n, 0.12 * n
+    ax.annotate("", xy=(x, y - L), xytext=(x, y), arrowprops=dict(arrowstyle="-|>", color=color, lw=1))
+    ax.annotate("", xy=(x - L, y), xytext=(x, y), arrowprops=dict(arrowstyle="-|>", color=color, lw=1))
+    ax.text(x, y - L - 0.02 * n, "N", color=color, ha="center", va="bottom", fontsize=8)
+    ax.text(x - L - 0.02 * n, y, "E", color=color, ha="right", va="center", fontsize=8)
+
+
+def closeup_png(imgs, label="#1"):
+    """Close-up (40"), context (2' with the close-up box) and GALEX ultraviolet (2'), as one PNG."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    panels = [(imgs.get("close"), f"{label} close-up · {CLOSEUP_ARCSEC:.0f}\"", imgs.get("survey"), CLOSEUP_ARCSEC, 10, False),
+              (imgs.get("context"), f"around it · {CONTEXT_ARCSEC / 60:.0f}'", imgs.get("survey"), CONTEXT_ARCSEC, 30, True),
+              (imgs.get("uv"), f"ultraviolet · {UV_ARCSEC / 60:.0f}'", imgs.get("uv_survey"), UV_ARCSEC, 30, False)]
+    panels = [p for p in panels if p[0] is not None]
+    if not panels:
+        return None
+    bg, fg = "#0E1116", "#C9CDD2"
+    fig, axes = plt.subplots(1, len(panels), figsize=(3.3 * len(panels), 3.75), facecolor=bg)
+    axes = np.atleast_1d(axes)
+    for ax, (img, title, survey, fov, bar, boxed) in zip(axes, panels):
+        n = img.shape[0]
+        ax.imshow(img, origin="upper", interpolation="nearest" if fov <= CLOSEUP_ARCSEC else "bilinear")
+        _mark(ax, n, fov)
+        _scalebar(ax, n, fov, bar)
+        _compass(ax, n)
+        if boxed and imgs.get("close") is not None:
+            c, h = (n - 1) / 2.0, n * CLOSEUP_ARCSEC / CONTEXT_ARCSEC / 2
+            ax.add_patch(plt.Rectangle((c - h, c - h), 2 * h, 2 * h, fill=False, ec="#E8A33D", lw=0.8, ls="--"))
+        ax.set_title(title, color=fg, fontsize=9)
+        ax.text(0.5, -0.04, survey or "", color="#8C939B", fontsize=7, ha="center", va="top", transform=ax.transAxes)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_color("#2A2F36")
+    fig.tight_layout()
+    return _png(fig)
+
+
 # ----------------------------------------------------------------------------- the window content
 def _row(label, value):
     return f"<tr><td class='al-sc-k'>{label}</td><td>{value}</td></tr>"
@@ -328,12 +446,17 @@ STYLE = """<style>
 </style>"""
 
 
-def window_html(f, diagram_b64, spectrum_b64=None, source_note=""):
+def window_html(f, diagram_b64, spectrum_b64=None, source_note="", closeup_b64=None, closeup_note=""):
+    close = (f"<img style='width:100%;margin-top:6px' src='data:image/png;base64,{closeup_b64}'/>"
+             "<div class='al-sc-n'>Survey cutouts centred on the Gaia position (epoch 2016); a fast-moving star can "
+             "sit slightly off the cross in older images. A hot star looks blue-white in colour images and bright in "
+             "GALEX ultraviolet.</div>" if closeup_b64 else
+             f"<div class='al-sc-n'>No close-up image: {closeup_note or 'the survey sites did not answer'}.</div>")
     img = f"<img style='width:100%;margin-top:6px' src='data:image/png;base64,{diagram_b64}'/>" if diagram_b64 else ""
     sp = (f"<img style='width:100%;margin-top:6px' src='data:image/png;base64,{spectrum_b64}'/>" if spectrum_b64 else
           "<div class='al-sc-n'>No Gaia spectrum for this star in your files (the spectrum files you have cover "
           "stars brighter than about G 13.5).</div>")
-    return (STYLE + facts_html(f) + img + sp +
+    return (STYLE + facts_html(f) + close + img + sp +
             "<div class='al-sc-n'>Stars: " + (source_note or "Gaia") + ". Temperatures from colour are lower limits "
             "(dust reddens); distances are 1/parallax with a range from the parallax quality tier unless "
             "Bailer-Jones et al. (2021) is given. Reference curves are approximate. Candidate status only: this is "
@@ -341,7 +464,7 @@ def window_html(f, diagram_b64, spectrum_b64=None, source_note=""):
             "(Pleiades Astrophoto, https://pixinsight.com/); Gaia data ESA/Gaia/DPAC.</div>")
 
 
-def build(result, chosen=0, top=5, cat=None):
+def build(result, chosen=0, top=5, cat=None, fetcher=None):
     """(html, facts list) for the window from an analysis result (aletheia_app.analyse)."""
     cat = cat or xp.catalogues()
     cs = (result.get("cspn") or {})
@@ -369,4 +492,12 @@ def build(result, chosen=0, top=5, cat=None):
             spec = None
     diag = diagram_png(field, local, facts, chosen)
     note = cat.describe() if cat.has_gaia else "Gaia DR3 via VizieR (no local Gaia files found)"
-    return window_html(facts[chosen], diag, spectrum_png(spec) if spec else None, note), facts
+    close_b64, close_note = None, ""
+    try:
+        imgs = closeup_images(facts[chosen]["ra"], facts[chosen]["dec"], fetcher)
+        close_b64 = closeup_png(imgs, f"#{facts[chosen].get('rank') or chosen + 1}")
+        if close_b64 is None:
+            close_note = "; ".join(imgs.get("errors", [])[:2]) or "no survey covers this star"
+    except Exception as exc:
+        close_note = " ".join(str(exc).split())[:100]
+    return window_html(facts[chosen], diag, spectrum_png(spec) if spec else None, note, close_b64, close_note), facts
