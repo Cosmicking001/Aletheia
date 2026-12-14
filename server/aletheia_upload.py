@@ -16,6 +16,7 @@ reduced copy), so the file's own WCS, including any distortion terms, is used ex
 import base64
 import io
 import json
+import re
 import time
 from pathlib import Path
 
@@ -557,8 +558,22 @@ def remember_scale(scales_file, shape, scale):
         pass
 
 
+def parse_width(text):
+    """Image width typed by the user -> degrees, or None. '1.2', '1.2 deg', '45\'', '45 arcmin', '90"'."""
+    t = (text or "").strip().lower().replace("°", " deg")
+    m = re.match(r"^([0-9]*\.?[0-9]+)\s*(deg|d|degrees?|'|arcmin|amin|m|\"|arcsec|asec|s)?$", t)
+    if not m:
+        return None
+    v, unit = float(m.group(1)), m.group(2) or "deg"
+    if unit in ("'", "arcmin", "amin", "m"):
+        v /= 60.0
+    elif unit in ('"', "arcsec", "asec", "s"):
+        v /= 3600.0
+    return v if 0.01 <= v <= 60 else None
+
+
 def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=None, hint=None, scales_file=None,
-                quick_gaia=None, index_dirs=None, index_fetch=None):
+                quick_gaia=None, index_dirs=None, index_fetch=None, width_deg=None):
     """hint: rough position (SkyCoord) of anything in the image, optional; scales_file: remembered pixel scales.
     index_dirs: (local folder, Drive folder) for the astrometry.net index files of the local solve (Session 23e);
     None = no local solve. index_fetch: replaces the index download (tests)."""
@@ -583,6 +598,9 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
         if scale_guess is None and scales_file:
             mem = remembered_scale(scales_file, grey.shape)
             scale_guess = mem * f if mem else None
+        if width_deg:      # Session 32: the image width you typed (most reliable when given)
+            scale_guess = float(width_deg) * 3600.0 / disp.shape[1]
+            progress(f"using your image width: {width_deg:.3g} deg ({scale_guess / f:.2f} arcsec per pixel)")
         centre_guess, wide = (hint, True) if hint is not None else (
             (SkyCoord(hh["center_ra"] * u.deg, hh["center_dec"] * u.deg), False) if "center_ra" in hh else (None, False))
         w = job = None
@@ -693,8 +711,9 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
             except Exception as exc:   # say what was tried before astrometry.net (Session 23b)
                 before = (f"the quick solve did not match first ({quick_note})" if centre_guess is not None else
                           (f"tried first: {quick_note}; " if quick_note else "") +
-                          "no rough position was given, so the quick solve (seconds) could not run: type an "
-                          "object name or the RA Dec of anything in the picture and try again")
+                          "no rough position was given, so the quick solve (seconds) could not run. Type the image "
+                          "width (e.g. 1.2 deg or 45') so ASTAP needs only one try, or an object name or the RA Dec "
+                          "of anything in the picture, and try again")
                 raise RuntimeError(f"{' '.join(str(exc).split())[:90]}; {before}") from exc
             w, k, method = WCS(hdr, naxis=2), 1, "astrometry.net"
 

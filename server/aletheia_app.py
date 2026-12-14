@@ -1048,6 +1048,9 @@ class AletheiaApp:
         self.mine_hint = W.Text(placeholder="Optional: rough position (object name or RA Dec) makes solving faster",
                                 layout=lay(width="420px"),
                                 tooltip="With a rough position the image is solved in seconds, here in Colab")
+        self.mine_width = W.Text(placeholder="Optional: image width, e.g. 1.2 deg or 45'", layout=lay(width="260px"),
+                                 tooltip="The width of the whole picture. With it, a picture with no position "
+                                         "solves offline (ASTAP) in one try instead of eight")
         self.mine_points, self.mine_known, self.mine_sol, self.mine_circle = [], [], None, None
         # Session 24: measure the nebula at your click (or inside your circle)
         self.mine_measure_btn = W.Button(description="Measure the nebula", layout=lay(width="170px"),
@@ -1086,7 +1089,7 @@ class AletheiaApp:
                                    "</div>"),
                             self.mine_uploader,
                             W.HBox([self.mine_files, self.mine_refresh], layout=lay(flex_flow="row wrap", gap="8px")),
-                            W.HBox([self.mine_hint, self.mine_solve, self.mine_stop],
+                            W.HBox([self.mine_hint, self.mine_width, self.mine_solve, self.mine_stop],
                                    layout=lay(flex_flow="row wrap", gap="8px", margin="6px 0 0")),
                             self.mine_auto,
                             W.HTML("<div class='al-sec' style='margin-top:14px'>02 · On the target</div>"),
@@ -2164,7 +2167,7 @@ class AletheiaApp:
             sol = up.plate_solve(self.mine_paths.get(self.mine_files.value, self._uploads() / self.mine_files.value),
                                  self._api_key(), say, cache_dir=self.base / "results" / "solved", hint=hint,
                                  scales_file=self.base / "config" / "plate_scales.json",
-                                 index_dirs=self._index_dirs())
+                                 index_dirs=self._index_dirs(), width_deg=up.parse_width(self.mine_width.value))
             up.save_solution(sol, self.base / "results" / "solved")
             self.mine_sol, self.mine_points, self.mine_known, self.mine_circle = sol, [], [], None
             self._clear_object(Path(str(self.mine_files.value)).name)

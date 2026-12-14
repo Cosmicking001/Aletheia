@@ -22,8 +22,8 @@ import numpy as np
 DB_DIRS = ("/opt/astap", "/usr/share/astap/data", "/usr/share/astap", "/usr/local/share/astap",
            str(Path.home() / ".astap"))
 BINARIES = ("astap_cli", "astap-cli", "/opt/astap/astap_cli", "/opt/astap/astap")
-RUN_LIMIT_S = 60          # one ASTAP run
-TOTAL_LIMIT_S = 240       # all runs for one picture (a field-size ladder when the scale is unknown)
+RUN_LIMIT_S = 120         # one ASTAP run (a whole-sky search for a small field can take minutes)
+TOTAL_LIMIT_S = 480       # all runs for one picture (a field-size ladder when the scale is unknown)
 # field heights (degrees) tried when the pixel scale is unknown, most common amateur fields first
 FOV_LADDER = (1.0, 0.6, 1.6, 0.4, 2.5, 0.25, 4.0, 6.5)
 
