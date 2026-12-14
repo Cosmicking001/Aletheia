@@ -28,6 +28,7 @@ SUBDIRS = ("config", "data", "uploads", "results", "library", "index")
 REGISTRY_DAYS = 7
 # files you may upload in "Your data files", and where each one goes
 DATA_FILES = {"own_catalogue.csv": "data", "designated_objects.csv": "data", "planetarynebulae_net.csv": "data",
+              "hash_pn.csv": "data",
               "rank_model.json": "config", "ranking_accuracy.json": "config", "benchmark.json": "config",
               "dossier.json": "config"}
 
@@ -185,6 +186,8 @@ def _bridge_class():
 def save_data_file(base, name, content):
     """One uploaded data file into its place (written through a temporary name). Returns the path."""
     name = Path(str(name)).name
+    if name.lower().startswith("hash") and name.lower().endswith(".csv"):   # any HASH export becomes hash_pn.csv
+        name = "hash_pn.csv"
     if name not in DATA_FILES:
         raise ValueError(f"{name} is not one of: {', '.join(DATA_FILES)}")
     dest = Path(base) / DATA_FILES[name] / name
@@ -229,7 +232,7 @@ def data_panel(base, ui=None):
                 msgs.append(f"<span style='color:#E2694F'>{f.get('name')}: {' '.join(str(exc).split())[:120]}</span>")
         if ui is not None and any(m.startswith("saved own_catalogue") for m in msgs):
             ui.own = load_csv(Path(base) / "data" / "own_catalogue.csv")
-        note.value = "&nbsp;" + "; ".join(msgs) + ". Reload the page to use them everywhere.<br>&nbsp;" + have()
+        note.value = "&nbsp;" + ", ".join(msgs) + ". Reload the page to use them everywhere.<br>&nbsp;" + have()
     up.observe(on_up, names="value")
     note.value = "&nbsp;" + have()
     head = W.HTML("<div class='al-sec' style='margin-top:18px'>Your data files</div><div class='al-help'>Upload "

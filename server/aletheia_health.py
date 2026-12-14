@@ -203,6 +203,19 @@ def _copy_rows(ctx):
     return list(csv.DictReader(p.open(encoding="utf-8-sig"))), p
 
 
+def check_hash_copy(ctx):
+    """Session 34: your private HASH export (data/hash_pn.csv), if you added one."""
+    import aletheia_crossmatch as xm
+    p = Path(ctx["base"]) / "data" / "hash_pn.csv"
+    if not p.exists():
+        return SKIP, "no HASH copy. Export the HASH table from your account and add it under Data as hash_pn.csv."
+    n = xm.load_hash(p)
+    if n == 0:
+        return WARN, "hash_pn.csv has no rows with readable positions (it needs RA and Dec columns)"
+    true_n = sum(1 for e in xm.EXTRA if e.get("hash_id") is not None and e["category"] == "KNOWN PN")
+    return PASS, f"{n} HASH objects loaded ({true_n} true or likely PNe), used by the known-object check"
+
+
 def check_pnnet_copy(ctx):
     import aletheia_crossmatch as xm
     rows, p = _copy_rows(ctx)
@@ -659,6 +672,7 @@ CHECKS = [
     ("Coordinates", check_coordinates, 30, "Send this report to Claude."),
     ("planetarynebulae.net copy", check_pnnet_copy, 60,
      "Run this session again to refresh the copy; if it stays short, send the report to Claude."),
+    ("Your HASH copy", check_hash_copy, 60, "Export the table again from HASH (CSV with DRAJ2000 and DDECJ2000)."),
     ("Designated objects in the copy", check_designated, 60, "Send the report to Claude (reader needs fixing)."),
     ("Page reader self-test", check_pnnet_reader, 30, "Send this report to Claude."),
     ("Plate solving (synthetic image)", check_plate_solve, 90, "Send this report to Claude."),

@@ -1029,6 +1029,10 @@ class AletheiaApp:
         load_ranking(self.base)
         hl.set_base(self.base)   # Session 18: every problem is written to results/problems.log
         xm.load_extra(self.base / "data" / "planetarynebulae_net.csv")
+        try:   # Session 34: your private HASH copy, if you added one
+            xm.load_hash(self.base / "data" / "hash_pn.csv")
+        except Exception as exc:
+            hl.log_problem("reading data/hash_pn.csv", exc)
         lay = W.Layout
         # --- search row
         self.pos = W.Text(placeholder="Position, any format: 01 16 44.66 +60 00 52.7", layout=lay(width="420px"))

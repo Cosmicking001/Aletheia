@@ -107,7 +107,7 @@ def load_extra(path, source="planetarynebulae.net (local copy)"):
     from pathlib import Path
     import aletheia_coords as ac
     global EXTRA
-    EXTRA = []
+    EXTRA = [e for e in EXTRA if "hash_id" in e]   # keeps your HASH copy (Session 34)
     p = Path(path)
     if not p.exists():
         return 0
@@ -137,7 +137,80 @@ def load_extra(path, source="planetarynebulae.net (local copy)"):
                           radius_arcmin=major / 2.0 if major else None,
                           unpublished=(r.get(u_col) or "").strip() == "yes" if u_col else False,
                           label=f"{name} [{en}]" if en else name))
-    return len(EXTRA)
+    return sum(1 for e in EXTRA if "hash_id" not in e)
+# Session 34: a private copy of HASH (hashpn.space), exported by the user from his own HASH account.
+# PNstat codes as HASH writes them: True, Likely, Possible PN; new candidates; everything else is not a PN.
+HASH_STATUS = {"t": ("True PN", "KNOWN PN"), "l": ("Likely PN", "KNOWN PN"), "p": ("Possible PN", "KNOWN CANDIDATE"),
+               "c": ("New candidate", "KNOWN CANDIDATE"), "true": ("True PN", "KNOWN PN"),
+               "likely": ("Likely PN", "KNOWN PN"), "possible": ("Possible PN", "KNOWN CANDIDATE")}
+HASH_COUNT = 0
+
+
+def _hash_status(code):
+    c = (code or "").strip()
+    hit = HASH_STATUS.get(c.lower()) or HASH_STATUS.get(c.lower().split(" ")[0])
+    if hit:
+        return hit
+    if not c:
+        return ("listed in HASH", "KNOWN CANDIDATE")
+    if "candidate" in c.lower():
+        return ("New candidate", "KNOWN CANDIDATE")
+    return (f"not a PN in HASH ({c})", "PREVIOUSLY REJECTED")
+
+
+def load_hash(path, source="HASH (your private copy)"):
+    """Adds a CSV exported from HASH to the local lists (after load_extra). Column names are matched loosely:
+    name (Name, PN Name, Usual name), PNG, RA and Dec (decimal or sexagesimal, J2000), status (PNstat, Status),
+    major diameter in arcsec (MajDiam). Returns the number of rows added."""
+    import csv
+    from pathlib import Path
+    import aletheia_coords as ac
+    global HASH_COUNT, EXTRA
+    HASH_COUNT = 0
+    EXTRA = [e for e in EXTRA if "hash_id" not in e]
+    p = Path(path)
+    if not p.exists():
+        return 0
+    rows = list(csv.DictReader(p.open(encoding="utf-8-sig", errors="replace")))
+    if not rows:
+        return 0
+    low = {k.lower().strip().replace(" ", "").replace("_", ""): k for k in rows[0] if k}
+    pick = lambda *names: next((low[n] for n in names if n in low), None)
+    n_col = pick("name", "pnname", "usualname", "mainname", "objectname")
+    g_col = pick("png", "pngname", "pnid", "pngid")
+    r_col = pick("draj2000", "radeg", "ra", "raj2000", "rajd")
+    d_col = pick("ddecj2000", "decdeg", "dec", "decj2000", "dej2000", "decjd")
+    s_col = pick("pnstat", "status", "pnstatus", "stat")
+    z_col = pick("majdiam", "majordiam", "diameter", "majaxis", "size")
+    i_col = pick("idpnmain", "hashid", "id")
+    if r_col is None or d_col is None:
+        raise ValueError("no RA and Dec columns found (HASH exports name them DRAJ2000 and DDECJ2000)")
+    for r in rows:
+        try:
+            ra, dec = str(r[r_col]).strip(), str(r[d_col]).strip()
+            c = ac.parse_position(f"{ra} {dec}")
+        except Exception:
+            continue
+        name = (r.get(n_col) or "").strip() if n_col else ""
+        png = (r.get(g_col) or "").strip() if g_col else ""
+        if png and not png.upper().startswith("PN"):
+            png = "PN G" + png
+        en, cat = _hash_status(r.get(s_col) if s_col else "")
+        major = None
+        try:
+            major = float(r.get(z_col)) / 60.0 if z_col and str(r.get(z_col)).strip() else None
+        except ValueError:
+            major = size_arcmin_of(r.get(z_col))
+        hid = (r.get(i_col) or "").strip() if i_col else ""
+        label_name = name or png or (f"HASH {hid}" if hid else "HASH object")
+        EXTRA.append(dict(name=label_name, coord=c, source=source, status=en, category=cat, pn_g=png, status_fr="",
+                          size=f"{major * 60:.0f} arcsec" if major else "", hash_id=hid,
+                          radius_arcmin=major / 2.0 if major else None, unpublished=False,
+                          label=f"{label_name} [HASH: {en}]"))
+        HASH_COUNT += 1
+    return HASH_COUNT
+
+
 RANK = {"KNOWN PN": 4, "KNOWN CANDIDATE": 3, "PREVIOUSLY REJECTED": 2, "INSIDE EXTERNAL GALAXY": 1,
         "EXTRAGALACTIC PN": 0, "NO MATCH": 0}
 GALAXY_TYPES = ("G", "G?", "GiC", "GiG", "GiP", "BiC", "IG", "PaG", "SBG", "SyG", "Sy1", "Sy2", "AGN",
