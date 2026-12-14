@@ -49,6 +49,15 @@ def available():
     return binary() is not None and database()[0] is not None
 
 
+def why_not():
+    """Plain reason ASTAP cannot run, or "" when it can."""
+    if binary() is None:
+        return "ASTAP is not installed (no astap_cli program; run Update-Aletheia.bat)"
+    if database()[0] is None:
+        return "ASTAP's star database is missing (run Update-Aletheia.bat; it downloads about 900 MB once)"
+    return ""
+
+
 def _write_fits(disp, path):
     """The same 16-bit FITS copy that astrometry.net gets, so the answer maps onto the same pixels."""
     import aletheia_upload as up

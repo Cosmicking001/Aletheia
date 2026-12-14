@@ -608,6 +608,9 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
         if w is None:
             try:
                 import aletheia_astap as astp
+                if not astp.available():
+                    quick_note = (quick_note + "; " if quick_note else "") + f"ASTAP: {astp.why_not()}"
+                    progress(f"ASTAP cannot run: {astp.why_not()}")
                 if astp.available():
                     res = astp.solve(disp, scale_guess, centre_guess, progress)
                     w, k = res["wcs"], 1
@@ -689,6 +692,7 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
                 hdr, job = solve_nova(_fits_bytes(disp), key, hh, progress, http=http)
             except Exception as exc:   # say what was tried before astrometry.net (Session 23b)
                 before = (f"the quick solve did not match first ({quick_note})" if centre_guess is not None else
+                          (f"tried first: {quick_note}; " if quick_note else "") +
                           "no rough position was given, so the quick solve (seconds) could not run: type an "
                           "object name or the RA Dec of anything in the picture and try again")
                 raise RuntimeError(f"{' '.join(str(exc).split())[:90]}; {before}") from exc
