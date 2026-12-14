@@ -280,6 +280,17 @@ def sweep(base, constellation, progress=print, get=None, download=None, check=No
                     info["status"] = f"download failed ({type(e).__name__})"
             elif info["tags"] and not info["download_allowed"]:
                 info["status"] = "link only: downloads switched off, ask the photographer"
+                if info.get("ra") and info.get("dec"):   # what is already known in its field, from the position only
+                    try:
+                        known = field_known(info["ra"], info["dec"])
+                        info["field_known"] = len([k for k in known if k["source"]])
+                        info["status"] = f"link only, {info['field_known']} catalogued objects in the field"
+                        d = Path(base) / "results" / "sweep" / dt.date.today().isoformat()
+                        d.mkdir(parents=True, exist_ok=True)
+                        with (d / "fields_to_look_at.txt").open("a", encoding="utf-8") as fh:
+                            fh.write("\n".join(field_note_lines(info, known)) + "\n\n")
+                    except Exception:
+                        pass
             elif not info["tags"] and not info.get("tags_seen"):
                 info["status"] = "not narrowband, skipped"
             seen[h] = info["status"]
@@ -362,3 +373,47 @@ def ask_drafts(base, day=None):
         d.mkdir(parents=True, exist_ok=True)
         (d / "ask_photographers.txt").write_text("\n\n".join(out), encoding="utf-8")
     return out
+
+
+def field_known(ra_text, dec_text, radius_deg=0.6):
+    """Session 37c: every catalogued nebula in an image's field, from its position on the page only (no pixels):
+    your HASH copy, planetarynebulae.net, and SIMBAD nebulae (online, else the local sky library). So when you
+    open the image, anything you see that is NOT on this list is worth a closer look."""
+    import aletheia_coords as ac
+    import aletheia_crossmatch as xm
+    import aletheia_upload as up
+    c = ac.parse_position(f"{ra_text} {dec_text}".replace("′", "'").replace("″", '"'))
+    out = []
+    for e in xm.EXTRA:
+        sep = c.separation(e["coord"]).deg
+        if sep <= radius_deg:
+            out.append(dict(name=e["name"], kind=e.get("status") or "listed", source=e["source"], sep_arcmin=sep * 60,
+                            pa=float(c.position_angle(e["coord"]).deg)))
+    try:
+        try:
+            rows = up._simbad_field(c, radius_deg)
+        except Exception:
+            rows = up.library_field(c, radius_deg)
+        from astropy.coordinates import SkyCoord
+        import astropy.units as u
+        for n, t, ra, dec in rows:
+            o = SkyCoord(ra * u.deg, dec * u.deg)
+            out.append(dict(name=n, kind=up.FIELD_TYPES.get(t, t), source="SIMBAD",
+                            sep_arcmin=c.separation(o).arcmin, pa=float(c.position_angle(o).deg)))
+    except Exception:
+        out.append(dict(name="(SIMBAD not reached)", kind="", source="", sep_arcmin=0, pa=0))
+    out.sort(key=lambda o: o["sep_arcmin"])
+    return out
+
+
+def field_note_lines(info, known):
+    dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+    L = [f"{info['title'][:80]}", f"  {info['url']}  ({info.get('photographer') or '?'}, "
+         f"{', '.join(info['tags'])}, {info.get('hours', 0):.0f} h)", f"  Centre RA {info['ra']} Dec {info['dec']}",
+         "  Catalogued in this field (anything else you see is not catalogued here):"]
+    for k in known[:40]:
+        L.append(f"    {k['name']:28s} {k['kind'][:28]:28s} {k['sep_arcmin']:5.1f}' {dirs[int(((k['pa'] + 22.5) % 360) // 45)]}"
+                 f" of centre  [{k['source']}]")
+    if not known:
+        L.append("    nothing catalogued")
+    return L
