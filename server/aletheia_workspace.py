@@ -347,6 +347,9 @@ CSS = r"""<style>
 .aletheia.ws .ws-credit > * { flex:none !important; }
 .aletheia.ws .ws-credit textarea { min-height:84px !important; height:84px !important; resize:vertical; }
 .aletheia.ws .ws-credit .widget-textarea { height:auto !important; }
+.aletheia.ws .ws-abq { font:12px/1.4 var(--wui); width:100%; }
+.aletheia.ws .ws-abq td, .aletheia.ws .ws-abq th { padding:3px 4px; vertical-align:top; border-bottom:1px solid var(--line); }
+.aletheia.ws .ws-abq a { color:var(--gold); }
 .aletheia.ws .ws-note { color:var(--ink3); font:12px var(--wui); }
 /* survey grid: tiles as cards, a clear empty state */
 .aletheia.ws .al-grid { padding:12px; }
@@ -615,7 +618,7 @@ def apply(ui, base, extra_panels=()):
     options = W.VBox([_h("Searching", "options"), ui.mine_auto, *cut_zone,
                       _h("Compare and emission", "compare"), ui.mine_cmp_mode, ui.mine_neb_mode,
                       _h("Results", "table"), ui.show_marks,
-                      _h("AstroBin sweep", "surveys"), _astrobin_box(ui, base),
+                      _h("AstroBin", "surveys"), _astrobin_box(ui, base),
                       _h("Maintenance", "health"), W.HBox([ui.lib_btn, ui.health_btn], layout=lay(gap="8px", flex_flow="row wrap"))])
     _btn(ui.lib_btn, "Sky library", "library")
     _btn(ui.health_btn, "Health check", "health")
@@ -745,49 +748,56 @@ def apply(ui, base, extra_panels=()):
 
 
 def _astrobin_box(ui, base):
-    """Session 36-37: the slow nightly AstroBin sweep (agreed pace, downloads only where the photographer allows),
-    and the automatic check of every downloaded image (aletheia_sweep)."""
-    import datetime as _dt
+    """Session 39: AstroBin images you look at yourself. A bookmark copies what an AstroBin page shows, you paste
+    it here, and images you download into the inbox are checked automatically (aletheia_abclip)."""
     import threading
-    import time as _time
+    import aletheia_abclip as abc
     import aletheia_astrobin as ab
     import aletheia_sweep as swp
     import aletheia_upload as up
     cfg = ab.settings(base)
-    agreed = W.Text(value=ab.permission(base), placeholder="Who at AstroBin agreed, and when")
-    agreed.tooltip = "Kept as the record of the agreement. The sweep does not run while this is empty."
-    agreed.continuous_update = False
-    agreed.observe(lambda ch: ab.set_permission(base, ch["new"]), names="value")
-    where = W.Textarea(value="\n".join(cfg.get("areas") or []),
-                       placeholder="One area per line:\nCassiopeia\n01 16 44 +60 00 52 1\n19.18 +60.01 30'")
-    where.tooltip = ("A constellation, or a position with a search size: RA Dec then the size in degrees "
-                     "(1 when left out), or with ' for arcminutes.")
-    where.continuous_update = False
-    where.layout.height = "84px"
-    understood = W.HTML()
 
-    def explain(_=None):
-        lines = []
-        for a in [x.strip() for x in re.split(r"[\n;]+", where.value) if x.strip()]:
-            try:
-                lines.append("&#10003; " + ab.parse_area(a)["label"])
-            except Exception:
-                lines.append(f"&#10007; not understood: {a}")
-        understood.value = "<span class='ws-note'>" + "<br>".join(lines) + "</span>" if lines else ""
-    where.observe(explain, names="value")
-    explain()
-    daily = W.BoundedIntText(value=cfg["daily"], min=1, max=ab.HARD_MAX, description="Pages a day")
-    daily.tooltip = f"At most {ab.HARD_MAX}. Each page or download is one request, {ab.DELAY_S:.0f} s apart."
-    nightly = W.Checkbox(value=bool(cfg.get("nightly")), description=f"Every night at {cfg.get('hour', 1)}:00",
-                         indent=False)
-    test = W.Button(description="Test connection")
-    go = W.Button(description="Sweep now")
-    go.add_class("ic-run")
+    def reports():
+        try:
+            return ui._reports_dir()
+        except Exception:
+            return None
+    page = None
+    try:   # the bookmark page, where Windows can open it
+        rd = reports() or (Path(base) / "results")
+        rd.mkdir(parents=True, exist_ok=True)
+        page = rd / "Send to Aletheia (bookmark).html"
+        page.write_text(abc.bookmark_page(), encoding="utf-8")
+    except Exception:
+        pass
+    win = ui._win_path(page) if page and hasattr(ui, "_win_path") else str(page)
+    inbox = abc.inbox_dir(base)
+    try:
+        inbox.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        pass
+    steps = W.HTML(
+        "<div class='ws-note' style='line-height:1.5'>"
+        f"<b>1.</b> Once: open <b>{win}</b> and drag the button to your bookmarks bar.<br>"
+        "<b>2.</b> On AstroBin, click <b>Send to Aletheia</b> on an image page (or a search page) and paste here.<br>"
+        f"<b>3.</b> Images you download go in <b>{ui._win_path(inbox) if hasattr(ui, '_win_path') else inbox}</b>: "
+        "they are checked automatically.</div>")
+    paste = W.Textarea(placeholder="Paste what the bookmark copied (or AstroBin links)")
+    paste.layout.width = "100%"
+    add = W.Button(description="Add to queue")
+    add.add_class("ic-run")
+    check = W.Button(description="Check inbox now")
+    hours = W.BoundedFloatText(value=float(cfg.get("min_hours", 7)), min=0, max=200, step=1,
+                               description="Min hours")
+    hours.tooltip = "Images with less total integration are kept in the queue but marked below your limits."
+    auto = W.Checkbox(value=bool(cfg.get("inbox_auto", True)), description="Check new inbox images automatically",
+                      indent=False)
     msg = W.HTML()
     table = W.HTML(ab.queue_html(base))
-    for w in (agreed, where, daily):
-        w.layout.width = "100%"
     running = {"on": False}
+
+    def say(t):
+        msg.value = f"<span class='ws-note'>{tidy(str(t))}</span>"
 
     def save_cfg(_=None):
         p = Path(base) / "config" / "astrobin.json"
@@ -795,109 +805,56 @@ def _astrobin_box(ui, base):
             c = json.loads(p.read_text(encoding="utf-8"))
         except Exception:
             c = {}
-        c.update(daily=int(daily.value), nightly=bool(nightly.value),
-                 areas=[a.strip() for a in re.split(r"[\n;]+", where.value) if a.strip()])
+        c.update(min_hours=float(hours.value), inbox_auto=bool(auto.value))
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(c, indent=1), encoding="utf-8")
-    for w in (daily, nightly, where):
-        w.observe(save_cfg, names="value")
+    hours.observe(save_cfg, names="value")
+    auto.observe(save_cfg, names="value")
 
-    def say(t):
-        msg.value = f"<span class='ws-note'>{t}</span>"
+    def do_add(_):
+        items = abc.parse_clip(paste.value)
+        if not items:
+            say("Nothing recognised. Paste what the Send to Aletheia bookmark copied, or AstroBin links.")
+            return
+        say("Adding (and listing what is catalogued in each field)...")
 
-    def reports():
-        try:
-            return ui._reports_dir()
-        except Exception:
-            return None
+        def work():
+            say(abc.add(base, items))
+            table.value = ab.queue_html(base)
+            paste.value = ""
+        threading.Thread(target=work, daemon=True).start()
+    add.on_click(do_add)
 
     def solve(path, hint):
         return up.plate_solve(path, ui._api_key(), lambda m: None, cache_dir=Path(base) / "results" / "solved",
                               hint=hint, scales_file=Path(base) / "config" / "plate_scales.json",
                               index_dirs=ui._index_dirs())
 
-    def check(info):
-        meta = dict(id=info["id"], link=info["url"], title=info["title"], photographer=info["photographer"],
-                    tags=info["tags"], ra=info.get("ra"), dec=info.get("dec"), constellation=info.get("constellation"))
-        return swp.check_image(base, info["file"], meta, solve, ui.registry, progress=say)
-
-    def night_run():
-        out = []
-        for area in ab.settings(base).get("areas") or []:
-            if ab.Budget(base, ab.settings(base)).left() <= 0:
-                break
-            out.append(ab.sweep(base, area, progress=say, download=ab.downloader(base), check=check))
-        asks = ab.ask_drafts(base)   # before finish_day, so the drafts are copied to Reports too
-        n, rows = swp.finish_day(base, reports())
-        if asks:
-            out.append(f"{len(asks)} draft messages to photographers whose downloads are off: "
-                       "ask_photographers.txt in the day folder.")
-        out.append(f"{n} images checked today, {len(rows)} potential objects of interest. "
-                   f"Day list: Reports/Sweep/{_dt.date.today().isoformat()}/index.html")
-        return " ".join(out)
-
-    def run(job):
-        if running["on"]:
-            say("Already running")
-            return False
-        if not ab.permission(base):
-            say("First fill in who at AstroBin agreed, and when (top box).")
-            return False
+    def do_check(_):
+        if running["on"] or (getattr(ui, "_ab_watch", None) and ui._ab_watch[1]["on"]):
+            say("Already checking the inbox")
+            return
         running["on"] = True
-        test.disabled = go.disabled = True
+        check.disabled = True
 
         def work():
             try:
-                out = job()
+                say(abc.check_inbox(base, solve, ui.registry, progress=say, reports_dir=reports()))
             except Exception as exc:
-                out = f"Stopped: {type(exc).__name__}: {exc}"
-            say(tidy(out))
+                say(f"Stopped: {type(exc).__name__}: {exc}")
             table.value = ab.queue_html(base)
-            try:
-                ui._mine_list()
-            except Exception:
-                pass
-            test.disabled = go.disabled = False
+            check.disabled = False
             running["on"] = False
         threading.Thread(target=work, daemon=True).start()
-        return True
-
-    def do_test(_):
-        out_dir = reports()
-        out_dir = (out_dir / "astrobin-probe") if out_dir else None
-        area = (ab.settings(base).get("areas") or ["Cassiopeia"])[0]
-        say("Testing: 2 requests, about 30 s...")
-        run(lambda: ab.probe(base, area, out_dir=out_dir))
-
-    def do_sweep(_):
-        if not ab.settings(base).get("areas"):
-            say("Type at least one area first (a constellation, or RA Dec and a size)")
-            return
-        say(f"Sweeping slowly ({ab.DELAY_S:.0f} s between pages), then checking every image. You can keep working.")
-        run(night_run)
-    test.on_click(do_test)
-    go.on_click(do_sweep)
-
-    def clock():   # the nightly start, while Aletheia is running on the PC
-        while True:
-            _time.sleep(300)
-            try:
-                c = ab.settings(base)
-                st = ab.state(base)
-                today = _dt.date.today().isoformat()
-                if c.get("nightly") and _dt.datetime.now().hour == int(c.get("hour", 1)) \
-                        and st.get("night_run") != today and c.get("areas"):
-                    st["night_run"] = today
-                    ab.save_state(base, st)
-                    run(night_run)
-            except Exception:
-                pass
-    if not getattr(ui, "_ab_clock", None):
-        ui._ab_clock = threading.Thread(target=clock, daemon=True)
-        ui._ab_clock.start()
-    btns = W.HBox([test, go])
+    check.on_click(do_check)
+    if not getattr(ui, "_ab_watch", None):
+        def say_and_refresh(t):
+            say(t)
+            table.value = ab.queue_html(base)
+        ui._ab_watch = abc.watch(base, solve, ui.registry, say_and_refresh, reports)
+    btns = W.HBox([add, check])
     btns.layout.flex_flow, btns.layout.gap = "row wrap", "8px"
-    box = W.VBox([agreed, where, understood, daily, nightly, btns, msg, table])
+    box = W.VBox([steps, paste, btns, hours, auto, msg, table])
     box.add_class("ws-credit")
     return box
 

@@ -402,16 +402,19 @@ def downloader(base, budget_get=None):
 
 
 def queue_html(base, limit=60):
-    """The list for the screen: newest first, with links."""
+    """The list for the screen: newest first, with links (Session 39: hours added)."""
     import html as _h
     q = list(reversed(state(base).get("queue", [])))[:limit]
     if not q:
-        return "<div class='al-empty'>No AstroBin images yet. Type a constellation and press Sweep now.</div>"
+        return ("<div class='al-empty'>No AstroBin images yet. Click Send to Aletheia on an AstroBin page and "
+                "paste here.</div>")
     rows = "".join(
-        f"<tr><td><a href='{_h.escape(i['url'])}' target='_blank' rel='noopener'>{_h.escape(i['title'][:60] or i['id'])}"
-        f"</a></td><td>{_h.escape(i.get('photographer') or '?')}</td><td>{', '.join(i['tags'])}</td>"
-        f"<td>{_h.escape(i.get('constellation', ''))}</td><td>{_h.escape(i['status'])}</td></tr>" for i in q)
-    return ("<table class='al-table'><tr><th>Image</th><th>Photographer</th><th>Filters</th><th>Area</th>"
+        f"<tr><td><a href='{_h.escape(i.get('url', ''))}' target='_blank' rel='noopener'>"
+        f"{_h.escape((i.get('title') or i.get('id', ''))[:48])}</a></td>"
+        f"<td>{_h.escape(i.get('photographer') or '?')}</td><td>{', '.join(i.get('tags') or [])}</td>"
+        f"<td>{(str(round(i['hours'], 1)) + ' h') if i.get('hours') else ''}</td>"
+        f"<td>{_h.escape(i.get('status', ''))}</td></tr>" for i in q)
+    return ("<table class='al-table ws-abq'><tr><th>Image</th><th>Photographer</th><th>Filters</th><th>Hours</th>"
             f"<th>Status</th></tr>{rows}</table>")
 
 
