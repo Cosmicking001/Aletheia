@@ -619,6 +619,7 @@ def apply(ui, base, extra_panels=()):
                       _h("Compare and emission", "compare"), ui.mine_cmp_mode, ui.mine_neb_mode,
                       _h("Results", "table"), ui.show_marks,
                       _h("AstroBin", "surveys"), _astrobin_box(ui, base),
+                      _h("Star-first search", "stars"), _starfirst_box(ui, base),
                       _h("Maintenance", "health"), W.HBox([ui.lib_btn, ui.health_btn], layout=lay(gap="8px", flex_flow="row wrap"))])
     _btn(ui.lib_btn, "Sky library", "library")
     _btn(ui.health_btn, "Health check", "health")
@@ -867,6 +868,101 @@ def _astrobin_box(ui, base):
     btns = W.HBox([add, check])
     btns.layout.flex_flow, btns.layout.gap = "row wrap", "8px"
     box = W.VBox([steps, paste, btns, hours, auto, msg, table])
+    box.add_class("ws-credit")
+    return box
+
+
+def _starfirst_box(ui, base):
+    """Session 42: the star-first search (aletheia_starfirst), steps 1 to 5, each in the background."""
+    import threading
+    import aletheia_starfirst as sf
+    mode = W.ToggleButtons(options=[("Galactic band", "band"), ("Area", "area")], value="band")
+    lfrom = W.BoundedFloatText(value=60, min=0, max=360, description="l from")
+    lto = W.BoundedFloatText(value=140, min=0, max=360, description="l to")
+    bmax = W.BoundedFloatText(value=20, min=3, max=60, description="|b| up to")
+    area = W.Text(placeholder="Centre (RA Dec or a name) and radius in deg, e.g. 01 16 44 +60 00 52 5 or M31 4")
+    top = W.BoundedIntText(value=40, min=5, max=500, description="Check top")
+    for w in (lfrom, lto, bmax, area, top):
+        w.layout.width = "100%"
+    b1 = W.Button(description="1  Learn the profile")
+    b2 = W.Button(description="2  Find hot stars")
+    b4 = W.Button(description="4  Test on known PNe")
+    b5 = W.Button(description="3+5  Shells and queue")
+    b5.add_class("ic-run")
+    stopb = W.Button(description="Stop")
+    msg = W.HTML()
+    summary = W.HTML()
+    busy = {"on": False, "stop": False}
+
+    def say(t):
+        msg.value = f"<span class='ws-note'>{tidy(str(t))}</span>"
+
+    def reports():
+        try:
+            return ui._reports_dir()
+        except Exception:
+            return None
+
+    def show_summary():
+        L = []
+        p = sf.load_profile(base)
+        if p:
+            L += sf.profile_lines(p)[1:4]
+        st = sf._load_json(sf.folder(base, "stars") / "candidates.json", [])
+        if st:
+            L.append(f"{len(st)} hot-star candidates so far ({sum(1 for x in st if not x.get('known_nearby'))} "
+                     "with no known PN nearby)")
+        bm = sf._load_json(sf.folder(base, "test") / "summary.json", {})
+        if bm.get("ok"):
+            L += sf.benchmark_lines(bm)[:1] + sf.benchmark_lines(bm)[-1:]
+        summary.value = "<div class='ws-note' style='line-height:1.45'>" + "<br>".join(L) + "</div>"
+    show_summary()
+
+    def tiles():
+        if mode.value == "band":
+            return sf.tiles_band(lfrom.value, lto.value, (2.0, float(bmax.value)))
+        import aletheia_astrobin as ab
+        txt = area.value.strip()
+        a = ab.parse_area(txt) if txt else None
+        if not a or a["kind"] != "position":
+            raise ValueError("type a centre and a radius, e.g. 01 16 44 +60 00 52 5")
+        return sf.tiles_area(a["coord"], a["radius_deg"])
+
+    def run(job):
+        if busy["on"]:
+            say("Already running: press Stop first")
+            return
+        busy.update(on=True, stop=False)
+
+        def work():
+            try:
+                out = job()
+                if out:
+                    say(out)
+            except Exception as exc:
+                say(f"Stopped: {type(exc).__name__}: {exc}")
+            sf.copy_to_reports(base, reports())
+            show_summary()
+            busy["on"] = False
+        threading.Thread(target=work, daemon=True).start()
+    stopping = lambda: busy["stop"]
+    b1.on_click(lambda _: run(lambda: "Profile saved. " + " ".join(sf.profile_lines(sf.build_profile(base, progress=say))[1:2])))
+    b2.on_click(lambda _: run(lambda: f"Step 2 done: {len(sf.find_stars(base, tiles(), progress=say, stop=stopping))} "
+                                      "candidates in all (Reports/Star-first/stars/candidates.csv)"))
+    b4.on_click(lambda _: run(lambda: " ".join(sf.benchmark_lines(sf.benchmark(base, progress=say, stop=stopping)))))
+    b5.on_click(lambda _: run(lambda: sf.queue(base, top=int(top.value), progress=say, stop=stopping,
+                                               reports_dir=reports())))
+
+    def do_stop(_):
+        busy["stop"] = True
+        say("Stopping after the current star or tile...")
+    stopb.on_click(do_stop)
+    btns = W.VBox([W.HBox([b1, b2]), W.HBox([b4, b5]), stopb])
+    for h in btns.children[:2]:
+        h.layout.flex_flow, h.layout.gap = "row wrap", "8px"
+    box = W.VBox([W.HTML("<div class='ws-note'>Hot stars first, then a faint [O III] or H-alpha shell around "
+                         "them. Run the steps in order; each is saved and can resume.</div>"),
+                  mode, lfrom, lto, bmax, area, top, btns, msg, summary])
     box.add_class("ws-credit")
     return box
 
