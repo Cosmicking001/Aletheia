@@ -308,6 +308,24 @@ def cone(groups, coord, radius_arcmin, tkeys=None):
     return sorted(out, key=lambda e: e["sep_arcmin"])
 
 
+def by_name(text):
+    """Session 41c: (ra, dec) of a catalogued object by name ("NGC 7293", "M 57", "SNR G304.4-03.1"), from the
+    local sky library, so names work as a rough position even when SIMBAD does not answer. None if not found."""
+    if PATH is None or not text:
+        return None
+    key = "".join(str(text).split()).lower()
+    con = sqlite3.connect(str(PATH), timeout=30)
+    try:
+        row = con.execute("SELECT ra, dec FROM entries WHERE replace(lower(name), ' ', '') = ? LIMIT 1",
+                          (key,)).fetchone()
+        if row is None and len(key) >= 4:
+            row = con.execute("SELECT ra, dec FROM entries WHERE replace(lower(name), ' ', '') LIKE ? LIMIT 1",
+                              (f"%{key}%",)).fetchone()
+    finally:
+        con.close()
+    return (float(row[0]), float(row[1])) if row else None
+
+
 def note(grp):
     return f" (local library, copied {copied_on(grp)})"
 

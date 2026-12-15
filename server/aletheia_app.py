@@ -2791,6 +2791,7 @@ class AletheiaApp:
         import astropy.units as u
         from astropy.coordinates import SkyCoord
         text = (self.mine_hint.value or "").strip()
+        typed = bool(text)
         if not text and (self.pos.value or "").strip():   # Session 41: the Go to box counts as a rough position
             text = self.pos.value.strip()
             say(f"no rough position typed: using the Go to box ({text})")
@@ -2817,8 +2818,19 @@ class AletheiaApp:
                 return SkyCoord(float(t[cols["ra"]][0]) * u.deg, float(t[cols["dec"]][0]) * u.deg)
         except Exception as exc:
             hl.log_problem("rough position lookup", exc)
-        say(f"'{text}' was not recognised as a position or a name; solving without it")
-        return None
+        try:   # Session 41c: the local sky library knows names too, when SIMBAD does not answer
+            import aletheia_library as lib
+            got = lib.by_name(text)
+            if got:
+                return SkyCoord(got[0] * u.deg, got[1] * u.deg)
+        except Exception:
+            pass
+        if not typed:
+            say(f"the Go to box ('{text}') is not a position; solving without it")
+            return None
+        # Session 41c: never solve blind for minutes when you DID type a position: say so at once
+        raise ValueError(f"the rough position '{text}' was not understood (not RA Dec, not a G name, and no catalogue "
+                         "answered for it). Type it as RA Dec, e.g. 13 08 -66 05, or as G304.4-3.1")
 
     def _lib_dirs(self):
         """Session 29: the sky library: a fast local copy for this session, kept in My Drive > Aletheia > library."""
