@@ -47,6 +47,7 @@ LUCKNOW_LAT = 26.85
 BAND_B = (2.0, 20.0)                # |b| range of the main search
 TILE_DEG = 5.0
 PRED_SIZE_ARCMIN = (3.0, 40.0)      # shells we look for
+TEFF_MIN = 25000.0                  # Session 42b: hot enough to light a nebula (you can lower it, e.g. 18000)
 SHELL_SURVEYS = {                   # g-like and r-like pairs: g minus r is an [O III] stand-in
     "Pan-STARRS": ("CDS/P/PanSTARRS/DR1/g", "CDS/P/PanSTARRS/DR1/r", "Pan-STARRS1"),
     "DECaPS": ("CDS/P/DECaPS/DR2/g", "CDS/P/DECaPS/DR2/r", "DECaPS2"),
@@ -342,7 +343,8 @@ def summarise(stars):
     prof["large_pne"] = dict(n=len(big), bp_rp=_pct([s.get("bp_rp") for s in big]),
                              absG=_pct([s.get("absG") for s in big]),
                              fuv_nuv=_pct([s.get("fuv_nuv") for s in big]),
-                             size_pc=_pct([s.get("pn_size_pc") for s in big]))
+                             size_pc=_pct([s.get("pn_size_pc") for s in big]),
+                             dist_pc=_pct([s.get("dist_pc") for s in big]))
     return prof
 
 
@@ -425,19 +427,30 @@ def load_profile(base):
 
 # ----------------------------------------------------------------- step 2: hot stars that fit
 def tiles_band(l_from=0.0, l_to=360.0, b_range=BAND_B, size=TILE_DEG):
-    """Tile centres (l, b) covering l_from..l_to and both sides of the plane."""
+    """Tile centres (l, b) covering l_from..l_to and both sides of the plane between |b| b_range.
+    Session 42b: longitude steps widen with latitude (equal-area tiles), and tiles nearest the plane come first."""
     out = []
-    l_to = l_to if l_to > l_from else l_to + 360.0
+    span = (l_to - l_from) % 360.0 or 360.0
     lo, hi = b_range
     for sign in (1, -1):
         b = lo + size / 2
-        while b - size / 2 < hi:
-            l = l_from + size / 2
-            while l - size / 2 < l_to:
-                out.append((round(l % 360.0, 3), round(sign * b, 3)))
-                l += size
+        while b - size / 2 < hi - 1e-9:
+            if sign < 0 and lo == 0 and b - size / 2 < 0:   # the plane row only once
+                pass
+            step = size / max(0.1, math.cos(math.radians(min(abs(b), 87.5))))
+            n = max(1, int(math.ceil(span / step)))
+            for i in range(n):
+                l = (l_from + (i + 0.5) * span / n) % 360.0
+                out.append((round(l, 3), round(sign * min(b, 90 - size / 2), 3)))
             b += size
+    out = list(dict.fromkeys(out))
+    out.sort(key=lambda t: abs(t[1]))
     return out
+
+
+def tiles_sky(size=TILE_DEG):
+    """The whole sky, north and south, nearest the galactic plane first."""
+    return tiles_band(0.0, 360.0, (0.0, 90.0), size)
 
 
 def tiles_area(coord, radius_deg, size=TILE_DEG):
@@ -514,7 +527,49 @@ def _known_near(coord, radius_arcmin):
     return hits
 
 
-def find_stars_tile(l, b, net, prof, size=TILE_DEG, progress=print):
+def teff_estimate(s):
+    """(K, where from): the catalogue fit when there is one, else a lower limit from GALEX or Gaia colour."""
+    if s.get("teff"):
+        return s["teff"], s.get("teff_from", "catalogue")
+    fn = s.get("fuv_nuv")
+    if fn is not None and fn < -0.1:
+        return (60000.0 if fn < -0.4 else 35000.0 if fn < -0.25 else 25000.0), "GALEX FUV-NUV (rough, lower limit)"
+    try:
+        import aletheia_starcard as stc
+        t, _ = stc.teff_from_colour(s.get("bp_rp"))
+        return t, "Gaia colour (lower limit; dust makes stars look cooler)"
+    except Exception:
+        return None, ""
+
+
+def _known_cspn(base):
+    """Positions of every known central star (step 1 list), so they are never offered as new."""
+    p = folder(base, "profile") / "central_stars.csv"
+    if not p.exists():
+        return None
+    with p.open(encoding="utf-8") as fh:
+        rows = [(float(r["ra"]), float(r["dec"])) for r in csv.DictReader(fh) if r.get("ra")]
+    return SkyCoord([r[0] for r in rows] * u.deg, [r[1] for r in rows] * u.deg) if rows else None
+
+
+def _known_nebula(coord, radius_arcmin):
+    """Any catalogued nebula of any kind around the star (H II, SNR, reflection, bubbles, emission objects),
+    from the local sky library, offline. The star must not belong to a known nebula."""
+    hits = []
+    try:
+        import aletheia_library as lib
+        groups = [g for g in ("imposters", "simbad_field") if lib.has(g)]
+        if groups:
+            for row in lib.cone(groups, coord, radius_arcmin):
+                rad = row.get("radius_arcmin") or 0
+                if (row.get("sep_arcmin") or 0) <= radius_arcmin + rad:
+                    hits.append(f"{row.get('name')} ({row.get('label') or row.get('otype')})")
+    except Exception:
+        pass
+    return hits
+
+
+def find_stars_tile(l, b, net, prof, size=TILE_DEG, progress=print, teff_min=TEFF_MIN, cspn=None):
     """Hot-star candidates in one tile: Gentile Fusillo white dwarfs plus very blue Gaia stars, with GALEX."""
     c = SkyCoord(l=l * u.deg, b=b * u.deg, frame="galactic").icrs
     w = size / max(0.15, math.cos(math.radians(c.dec.deg)))
@@ -523,17 +578,20 @@ def find_stars_tile(l, b, net, prof, size=TILE_DEG, progress=print):
         t = net.box(GF21, c, min(w, 30), size, filters={"Pwd": ">0.5"})
         if t is not None:
             pw = _col(t, "Pwd", "PWD")
+            th = _col(t, "TeffH", "Teff_H", contains="teffh")
             for r in t:
                 s = dict(ra=_f(r["_RAJ2000"]), dec=_f(r["_DEJ2000"]), origin="white dwarf list (GF21)")
                 if s["ra"] is None:
                     continue
                 s.update({k: v for k, v in _gaia_fields(r, t).items() if v not in (None, "")})
                 s["pwd"] = _f(r[pw]) if pw else None
+                if th and _f(r[th]):
+                    s["teff"], s["teff_from"] = _f(r[th]), "GF21 fit (hydrogen atmosphere)"
                 stars.append(s)
     except Exception as exc:
         progress(f"tile l={l} b={b}: white dwarf list not reached ({type(exc).__name__})")
     try:
-        t = net.box(GAIA, c, min(w, 30), size, filters={"BP-RP": "<-0.15", "Plx": ">0.4", "Gmag": "<20"},
+        t = net.box(GAIA, c, min(w, 30), size, filters={"BP-RP": "<0.05", "Plx": ">0.3", "Gmag": "<20"},
                     columns=("Source", "Gmag", "BP-RP", "Plx", "e_Plx", "pmRA", "pmDE", "RUWE", "VarFlag"))
         if t is not None:
             for r in t:
@@ -556,8 +614,21 @@ def find_stars_tile(l, b, net, prof, size=TILE_DEG, progress=print):
     if out:
         add_gaia_uv(out, net, progress=lambda m: None)
     keep = []
+    lp = (prof or {}).get("large_pne", {}).get("dist_pc") or (prof or {}).get("dist_pc") or {"p5": 150, "p95": 3000}
+    d_lo, d_hi = 0.5 * lp.get("p5", 150), 1.5 * lp.get("p95", 3000)
     for s in out:
         derived(s)
+        # Session 42b: hot enough, at a PN-like distance, and not already a known central star
+        t, src = teff_estimate(s)
+        s["teff_est"], s["teff_from"] = (round(t) if t else None), src
+        if t is None or t < teff_min:
+            continue
+        if not s.get("dist_pc") or not (d_lo <= s["dist_pc"] <= d_hi):
+            continue
+        if cspn is not None:
+            sep = SkyCoord(s["ra"] * u.deg, s["dec"] * u.deg).separation(cspn).arcsec
+            if np.nanmin(sep) < 5:
+                continue
         lo, mid, hi = predicted_size(s.get("dist_pc"), prof)
         s["pred_size_arcmin"] = round(mid, 2) if mid else None
         s["pred_range_arcmin"] = (round(lo, 1), round(hi, 1)) if mid else None
@@ -568,7 +639,13 @@ def find_stars_tile(l, b, net, prof, size=TILE_DEG, progress=print):
             continue
         coord = SkyCoord(s["ra"] * u.deg, s["dec"] * u.deg)
         known = _known_near(coord, max(2.0, 0.6 * mid))
-        s.update(star_score=sc, why=why, known_nearby=known[:5])
+        if known:
+            continue                                   # already tied to a known PN: not a new star
+        neb = _known_nebula(coord, max(2.0, 0.6 * mid))
+        if neb:
+            continue                                   # inside or next to another catalogued nebula
+        why.insert(0, f"Teff {s['teff_est']:,} K ({s['teff_from']})")
+        s.update(star_score=sc, why=why, known_nearby=[])
         if s.get("ruwe") and s["ruwe"] > 1.4:
             s["why"].append(f"RUWE {s['ruwe']:.1f} (possible binary)")
         if s.get("var") and s["var"].upper().startswith("VAR"):
@@ -577,7 +654,7 @@ def find_stars_tile(l, b, net, prof, size=TILE_DEG, progress=print):
     return keep
 
 
-def find_stars(base, tiles, net=None, prof=None, progress=print, stop=None):
+def find_stars(base, tiles, net=None, prof=None, progress=print, stop=None, teff_min=TEFF_MIN):
     """Step 2 over many tiles, resumable (tiles done are remembered)."""
     net = net or Net()
     prof = prof or load_profile(base)
@@ -586,13 +663,14 @@ def find_stars(base, tiles, net=None, prof=None, progress=print, stop=None):
     allc = _load_json(out / "candidates.json", [])
     known_ids = {(round(s["ra"], 5), round(s["dec"], 5)) for s in allc}
     todo = [t for t in tiles if f"{t[0]},{t[1]}" not in state["done"]]
+    cspn = _known_cspn(base)
     progress(f"Step 2: {len(todo)} tiles to search ({len(tiles) - len(todo)} done before)")
     t0 = time.time()
     for i, (l, b) in enumerate(todo, 1):
         if stop and stop():
             progress("Step 2 stopped (the tiles done so far are kept)")
             break
-        got = find_stars_tile(l, b, net, prof, progress=progress)
+        got = find_stars_tile(l, b, net, prof, progress=progress, teff_min=teff_min, cspn=cspn)
         new = [s for s in got if (round(s["ra"], 5), round(s["dec"], 5)) not in known_ids]
         for s in new:
             known_ids.add((round(s["ra"], 5), round(s["dec"], 5)))

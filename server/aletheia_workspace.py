@@ -876,13 +876,16 @@ def _starfirst_box(ui, base):
     """Session 42: the star-first search (aletheia_starfirst), steps 1 to 5, each in the background."""
     import threading
     import aletheia_starfirst as sf
-    mode = W.ToggleButtons(options=[("Galactic band", "band"), ("Area", "area")], value="band")
+    mode = W.ToggleButtons(options=[("Whole sky", "sky"), ("Galactic band", "band"), ("Area", "area")], value="sky")
+    mode.tooltip = "Whole sky: north and south, about 1,700 tiles, nearest the galactic plane first (resumable)"
+    tmin = W.BoundedIntText(value=25000, min=10000, max=200000, step=1000, description="Teff from (K)")
+    tmin.tooltip = "Stars cooler than this are left out. Lower it (e.g. 18000) to include cooler stars as well."
     lfrom = W.BoundedFloatText(value=60, min=0, max=360, description="l from")
     lto = W.BoundedFloatText(value=140, min=0, max=360, description="l to")
     bmax = W.BoundedFloatText(value=20, min=3, max=60, description="|b| up to")
     area = W.Text(placeholder="Centre (RA Dec or a name) and radius in deg, e.g. 01 16 44 +60 00 52 5 or M31 4")
     top = W.BoundedIntText(value=40, min=5, max=500, description="Check top")
-    for w in (lfrom, lto, bmax, area, top):
+    for w in (lfrom, lto, bmax, area, top, tmin):
         w.layout.width = "100%"
     b1 = W.Button(description="1  Learn the profile")
     b2 = W.Button(description="2  Find hot stars")
@@ -919,6 +922,8 @@ def _starfirst_box(ui, base):
     show_summary()
 
     def tiles():
+        if mode.value == "sky":
+            return sf.tiles_sky()
         if mode.value == "band":
             return sf.tiles_band(lfrom.value, lto.value, (2.0, float(bmax.value)))
         import aletheia_astrobin as ab
@@ -947,7 +952,7 @@ def _starfirst_box(ui, base):
         threading.Thread(target=work, daemon=True).start()
     stopping = lambda: busy["stop"]
     b1.on_click(lambda _: run(lambda: "Profile saved. " + " ".join(sf.profile_lines(sf.build_profile(base, progress=say))[1:2])))
-    b2.on_click(lambda _: run(lambda: f"Step 2 done: {len(sf.find_stars(base, tiles(), progress=say, stop=stopping))} "
+    b2.on_click(lambda _: run(lambda: f"Step 2 done: {len(sf.find_stars(base, tiles(), progress=say, stop=stopping, teff_min=float(tmin.value)))} "
                                       "candidates in all (Reports/Star-first/stars/candidates.csv)"))
     b4.on_click(lambda _: run(lambda: " ".join(sf.benchmark_lines(sf.benchmark(base, progress=say, stop=stopping)))))
     b5.on_click(lambda _: run(lambda: sf.queue(base, top=int(top.value), progress=say, stop=stopping,
@@ -960,9 +965,10 @@ def _starfirst_box(ui, base):
     btns = W.VBox([W.HBox([b1, b2]), W.HBox([b4, b5]), stopb])
     for h in btns.children[:2]:
         h.layout.flex_flow, h.layout.gap = "row wrap", "8px"
-    box = W.VBox([W.HTML("<div class='ws-note'>Hot stars first, then a faint [O III] or H-alpha shell around "
-                         "them. Run the steps in order; each is saved and can resume.</div>"),
-                  mode, lfrom, lto, bmax, area, top, btns, msg, summary])
+    box = W.VBox([W.HTML("<div class='ws-note'>Hot stars that look like PN central stars, at a PN-like distance, and "
+                         "tied to no known PN or nebula; then a faint [O III] or H-alpha shell around them. Run the "
+                         "steps in order; each is saved and can resume.</div>"),
+                  mode, lfrom, lto, bmax, area, tmin, top, btns, msg, summary])
     box.add_class("ws-credit")
     return box
 
