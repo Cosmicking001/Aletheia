@@ -1079,7 +1079,8 @@ class AletheiaApp:
                                      tooltip="Blink, fade and difference your image against the survey images")
         self.mine_cmp_out = W.Output()
         # Session 29c: compare your whole image (default) or only the analysed spot / your circle
-        self.mine_cmp_mode = W.Dropdown(options=[("Compare: whole image", "field"), ("Compare: around the target", "target")],
+        self.mine_cmp_mode = W.Dropdown(options=[("Compare: whole image", "field"), ("Compare: around the target", "target"),
+                                                 ("Compare: the circle I drew", "area")],
                                         value="field", layout=lay(width="230px"))
         self._field_panel = None
         # Session 26: star removal and emission maps of your image (viewing aids only)
@@ -2323,7 +2324,7 @@ class AletheiaApp:
             layers = self._live_layers()
             if not layers:
                 return
-            fov = float(min(120.0, max(sol["width_arcmin"], sol["height_arcmin"])))
+            fov = float(min(1200.0, max(sol["width_arcmin"], sol["height_arcmin"])))   # Session 40: wide fields
             self.live_out.clear_output(wait=True)
             with self.live_out:
                 display(HTML(live_viewer_html(abs(hash((str(sol["path"]), time.time()))) % 10 ** 8, sol["centre"], fov,
@@ -2398,7 +2399,9 @@ class AletheiaApp:
             self._rows_cache = (tag, cm.visibility(self.panel, grey, self.fov, size))
         return self._rows_cache[1]
 
-    def _compare_field(self, target_view):
+    FIELD_MAX_DEG = 20.0      # Session 40: the whole picture, up to 20 degrees across
+
+    def _compare_field(self, target_view, area=None):
         """Session 29c/29d: your whole picture against the surveys. Only the most useful surveys are fetched over
         the field (H-alpha and red first, at most 5, 500 px), in parallel, for at most 25 s: what has arrived is
         shown, the rest is named. Kept per image, so the next Compare of the same picture is instant."""
@@ -2406,23 +2409,30 @@ class AletheiaApp:
         from concurrent.futures import ThreadPoolExecutor, wait
         import aletheia_compare as cm
         sol = self.mine_sol
-        fov = float(min(60.0, 1.04 * max(sol["width_arcmin"], sol["height_arcmin"])))
+        if area is not None:   # Session 40: the area you drew, at full detail
+            centre, fov = area
+        else:                  # the whole picture (no longer cut to the central degree)
+            centre = sol["centre"]
+            fov = float(min(self.FIELD_MAX_DEG * 60.0, 1.04 * max(sol["width_arcmin"], sol["height_arcmin"])))
+        npx = self.FIELD_PIXELS if fov <= 60 else 900
         ok = [k for k, p in self.panel.items() if p.get("status") == "ok"]
         keys = [k for k in cm.DIFF_ORDER if k in ok] + [k for k in ok if k not in cm.DIFF_ORDER]
         keys = tuple(keys[:self.FIELD_MAX_SURVEYS])
-        tag = (str(sol["path"]), round(fov, 2), keys)
+        tag = (str(sol["path"]), round(fov, 2), keys, str(centre))
         late = []
         if self._field_panel is None or self._field_panel[0] != tag:
             todo = [x for x in self.registry if x["key"] in keys]
             pool = ThreadPoolExecutor(max_workers=max(1, len(todo)))
-            futs = {pool.submit(pn.fetch_panel, sol["centre"], fov, [x], self.FIELD_PIXELS, self.fetcher): x
-                    for x in todo}
+            futs = {pool.submit(pn.fetch_panel, centre, fov, [x], npx, self.fetcher): x for x in todo}
             t0, got = time.time(), {}
-            while time.time() - t0 < self.FIELD_BUDGET_S:
+            budget = self.FIELD_BUDGET_S if fov <= 60 else 2 * self.FIELD_BUDGET_S
+            while time.time() - t0 < budget:
                 done, pending = wait(list(futs), timeout=1.0)
-                self.mine_status.value = (f"&nbsp;Fetching survey images over your whole field ({fov:.1f}'): "
+                what = "the circle you drew" if area is not None else "your whole field"
+                size_txt = f"{fov / 60:.1f} deg" if fov >= 90 else f"{fov:.1f}'"
+                self.mine_status.value = (f"&nbsp;Fetching survey images over {what} ({size_txt}): "
                                           f"{len(done)} of {len(futs)} in {time.time() - t0:.0f} s "
-                                          f"(at most {self.FIELD_BUDGET_S} s)")
+                                          f"(at most {budget} s)")
                 if not pending:
                     break
             for f, x in futs.items():
@@ -2435,8 +2445,7 @@ class AletheiaApp:
         field, late = self._field_panel[1], self._field_panel[2]
         if not any(p.get("status") == "ok" for p in field.values()):
             raise ValueError("the surveys did not answer in time for the whole field; choose 'around the target'")
-        view = cm.build_field(sol, field, sol["centre"], fov, self.result["coord"], target_view["rows"],
-                              n=self.FIELD_PIXELS)
+        view = cm.build_field(sol, field, centre, fov, self.result["coord"], target_view["rows"], n=npx)
         view["late"] = late
         return view
 
@@ -2458,6 +2467,14 @@ class AletheiaApp:
         try:
             if self.mine_cmp_mode.value == "field":   # Session 29c: your whole picture against the same surveys
                 view = self._compare_field(dict(rows=self._target_rows()))
+            elif self.mine_cmp_mode.value == "area":  # Session 40: the circle you drew
+                if self.mine_circle is None:
+                    raise ValueError("draw a circle round the area first (Circle, then drag on your image)")
+                from astropy.coordinates import SkyCoord
+                import astropy.units as u
+                ra, dec, rad = self.mine_circle
+                view = self._compare_field(dict(rows=self._target_rows()),
+                                           area=(SkyCoord(ra * u.deg, dec * u.deg), float(max(4.0, 2.4 * rad * 60.0))))
             else:
                 view = self._compare_view()
         except ValueError as exc:

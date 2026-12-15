@@ -40,7 +40,7 @@ STAGES = (
     ("small fields", [("5200", 2)], 9, 25, 0.4),
     ("very small fields", [("5200", 1)], 5, 14, 0.3),
 )
-MAX_SCALE = 40.0          # arcsec per pixel: wider than any camera and telescope or camera lens Aletheia expects
+MAX_SCALE = 120.0         # arcsec per pixel (Session 40: wide lens fields too): wider than any camera and telescope or camera lens Aletheia expects
 STARS = 150               # brightest image stars given to the engine (more only slows the search)
 SOLVE_LIMIT_S = 60        # one engine run (it normally takes a second or two with a rough position)
 DOWNLOAD_TIMEOUT_S = 60   # no data for this long: the download is abandoned
@@ -628,7 +628,10 @@ def solve_sky(xy, shape, folder, progress=print, width_arcmin=None, limit_total_
     else:
         if mem and mem.get("group") in by_name:          # same picture size as before: that field first
             plan.append((by_name[mem["group"]][0] + " (as last time)", by_name[mem["group"]]) + rng(mem["width"]))
-        for g in SKY_GROUPS:
+        # Session 40: wide fields first. Their index files are small, so a wide picture solves in seconds and a
+        # narrow one loses only a few seconds here, instead of waiting for every narrow group first.
+        order = sorted(SKY_GROUPS, key=lambda g: 0 if g[2] >= 60 else 1)
+        for g in order:
             plan.append((g[0], g, 0.6 * g[2] * 60.0 / longest, min(MAX_SCALE, 1.6 * g[3] * 60.0 / longest)))
     tried, ran = [], False
     for gi, (label, g, lo, hi) in enumerate(plan, 1):
