@@ -237,11 +237,67 @@ def probe(base, constellation="Cassiopeia", get=None, out_dir=None):
     return ". ".join(notes) + f". Saved in {out}."
 
 
+def parse_area(text):
+    """Session 38: one search area, either a constellation ("Cassiopeia") or a position with a search size
+    ("01 16 44 +60 00 52 1deg", "19.18 +60.01 1", "M31 2"). Size in degrees, or with ' for arcminutes;
+    1 degree when left out. Returns dict(kind, label, constellation, coord, radius_deg)."""
+    from astropy.coordinates import SkyCoord, get_constellation
+    t = (text or "").strip()
+    if not t:
+        raise ValueError("empty area")
+    names = _constellations()
+    if t.lower() in names:
+        n = names[t.lower()]
+        return dict(kind="constellation", label=n, constellation=n, coord=None, radius_deg=None)
+    radius = 1.0
+    m = re.search(r"[\s,;]+(\d+(?:\.\d+)?)\s*(deg|°|d|arcmin|'|′|m)?\s*$", t, re.I)
+    body = t
+    if m:
+        try_body = t[: m.start()].strip()
+        unit = (m.group(2) or "deg").lower()
+        val = float(m.group(1))
+        # only a size if what is left is still a full position (two numbers at least, or a name)
+        if len(re.findall(r"[\d.]+", try_body)) >= 2 or (try_body and not re.search(r"\d", try_body[:1])):
+            body = try_body
+            radius = val / 60.0 if unit in ("arcmin", "'", "′", "m") else val
+    import aletheia_coords as ac
+    try:
+        c = ac.parse_position(body)
+    except Exception:
+        c = SkyCoord.from_name(body)            # an object name, e.g. M31 (online)
+    radius = max(0.05, min(radius, 10.0))
+    con = get_constellation(c)
+    return dict(kind="position", label=f"{c.to_string('hmsdms', precision=0)} within {radius:g} deg ({con})",
+                constellation=con, coord=c, radius_deg=radius)
+
+
+def _constellations():
+    from astropy.coordinates import get_constellation  # noqa: F401 (keeps astropy's table loaded)
+    import astropy.coordinates as acs
+    import os
+    path = os.path.join(os.path.dirname(acs.__file__), "data", "constellation_names.dat")
+    out = {}
+    try:
+        for line in open(path, encoding="utf-8"):
+            parts = line.strip().split(None, 1)
+            if len(parts) == 2:
+                out[parts[1].lower()] = parts[1]
+                out[parts[0].lower()] = parts[1]
+    except Exception:
+        pass
+    return out
+
+
 def sweep(base, constellation, progress=print, get=None, download=None, check=None):
     """One night's sweep: search pages for narrowband images of the constellation, then image pages, until the
     day's allowance is used. Returns a short summary. Downloads only images whose photographer allows it."""
     if not permission(base):
         return "Not run: fill in who at AstroBin agreed, and when (Options > AstroBin sweep)."
+    try:
+        area = parse_area(constellation)
+    except Exception as exc:
+        return f"Area not understood: {constellation} ({type(exc).__name__}). Use a constellation, or RA Dec size."
+    label, constellation = area["label"], area["constellation"]
     cfg = settings(base)
     b = Budget(base, cfg, get)
     seen = b.st.setdefault("seen", {})
@@ -260,8 +316,18 @@ def sweep(base, constellation, progress=print, get=None, download=None, check=No
                 break
             url = cfg["image_page"].format(hash=h)
             info = read_image_page(b.get(url).text, url, cfg)
-            info.update(id=h, constellation=constellation, checked=dt.date.today().isoformat(),
+            info.update(id=h, constellation=constellation, area=label, checked=dt.date.today().isoformat(),
                         status="link only")
+            if area["kind"] == "position" and info["tags"]:   # keep only images that reach the chosen area
+                try:
+                    import aletheia_coords as ac
+                    pc = ac.parse_position(f"{info['ra']} {info['dec']}".replace("′", "'").replace("″", '"'))
+                    info["sep_deg"] = round(float(pc.separation(area["coord"]).deg), 2)
+                    if info["sep_deg"] > area["radius_deg"] + float(cfg.get("image_halfwidth_deg", 0.6)):
+                        info["status"] = f"outside the area ({info['sep_deg']:.1f} deg from its centre)"
+                        info["tags_seen"], info["tags"] = info["tags"], []
+                except Exception:
+                    info["status"] = "position not on the page, kept"
             if info["tags"] and info["hours"] < float(cfg.get("min_hours", 0)):   # deep images only
                 info["status"] = (f"skipped: {info['hours']:.1f} h integration (under {cfg['min_hours']:g} h)"
                                   if info["hours"] else "skipped: integration time not stated")
@@ -310,7 +376,7 @@ def sweep(base, constellation, progress=print, get=None, download=None, check=No
         progress(f"AstroBin: {e}")
     save_state(base, b.st)
     dl = sum(1 for i in new if i["status"] == "downloaded")
-    return (f"{constellation}: {len(new)} narrowband images found today, {dl} downloaded (allowed by their "
+    return (f"{label}: {len(new)} narrowband images found today, {dl} downloaded (allowed by their "
             f"photographers), {len(new) - dl} listed as links. {b.st['used']} of {cfg['daily']} requests used.")
 
 

@@ -12,6 +12,7 @@ keeps working); this module only places them, names them shortly, gives them ico
 menus and keyboard shortcuts press the same buttons. Night mode turns the whole screen, images included, red.
 """
 import json
+import re
 from pathlib import Path
 
 import ipywidgets as W
@@ -344,6 +345,8 @@ CSS = r"""<style>
 .aletheia.ws.night .ws-tools button.ws-primary, .aletheia.ws.night .ws-acts button.ws-primary { background:#8E3330 !important; color:#0B0303 !important; }
 .aletheia.ws .ws-credit { gap:6px; flex:none !important; height:auto !important; overflow:visible !important; }
 .aletheia.ws .ws-credit > * { flex:none !important; }
+.aletheia.ws .ws-credit textarea { min-height:84px !important; height:84px !important; resize:vertical; }
+.aletheia.ws .ws-credit .widget-textarea { height:auto !important; }
 .aletheia.ws .ws-note { color:var(--ink3); font:12px var(--wui); }
 /* survey grid: tiles as cards, a clear empty state */
 .aletheia.ws .al-grid { padding:12px; }
@@ -755,8 +758,24 @@ def _astrobin_box(ui, base):
     agreed.tooltip = "Kept as the record of the agreement. The sweep does not run while this is empty."
     agreed.continuous_update = False
     agreed.observe(lambda ch: ab.set_permission(base, ch["new"]), names="value")
-    where = W.Text(value=", ".join(cfg.get("areas") or []), placeholder="Constellations, e.g. Cassiopeia, Cepheus")
+    where = W.Textarea(value="\n".join(cfg.get("areas") or []),
+                       placeholder="One area per line:\nCassiopeia\n01 16 44 +60 00 52 1\n19.18 +60.01 30'")
+    where.tooltip = ("A constellation, or a position with a search size: RA Dec then the size in degrees "
+                     "(1 when left out), or with ' for arcminutes.")
     where.continuous_update = False
+    where.layout.height = "84px"
+    understood = W.HTML()
+
+    def explain(_=None):
+        lines = []
+        for a in [x.strip() for x in re.split(r"[\n;]+", where.value) if x.strip()]:
+            try:
+                lines.append("&#10003; " + ab.parse_area(a)["label"])
+            except Exception:
+                lines.append(f"&#10007; not understood: {a}")
+        understood.value = "<span class='ws-note'>" + "<br>".join(lines) + "</span>" if lines else ""
+    where.observe(explain, names="value")
+    explain()
     daily = W.BoundedIntText(value=cfg["daily"], min=1, max=ab.HARD_MAX, description="Pages a day")
     daily.tooltip = f"At most {ab.HARD_MAX}. Each page or download is one request, {ab.DELAY_S:.0f} s apart."
     nightly = W.Checkbox(value=bool(cfg.get("nightly")), description=f"Every night at {cfg.get('hour', 1)}:00",
@@ -777,7 +796,7 @@ def _astrobin_box(ui, base):
         except Exception:
             c = {}
         c.update(daily=int(daily.value), nightly=bool(nightly.value),
-                 areas=[a.strip() for a in where.value.split(",") if a.strip()])
+                 areas=[a.strip() for a in re.split(r"[\n;]+", where.value) if a.strip()])
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(c, indent=1), encoding="utf-8")
     for w in (daily, nightly, where):
@@ -852,7 +871,7 @@ def _astrobin_box(ui, base):
 
     def do_sweep(_):
         if not ab.settings(base).get("areas"):
-            say("Type at least one constellation first")
+            say("Type at least one area first (a constellation, or RA Dec and a size)")
             return
         say(f"Sweeping slowly ({ab.DELAY_S:.0f} s between pages), then checking every image. You can keep working.")
         run(night_run)
@@ -878,7 +897,7 @@ def _astrobin_box(ui, base):
         ui._ab_clock.start()
     btns = W.HBox([test, go])
     btns.layout.flex_flow, btns.layout.gap = "row wrap", "8px"
-    box = W.VBox([agreed, where, daily, nightly, btns, msg, table])
+    box = W.VBox([agreed, where, understood, daily, nightly, btns, msg, table])
     box.add_class("ws-credit")
     return box
 
