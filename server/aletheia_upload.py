@@ -854,7 +854,7 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
     stars = [[round(float(x), 2), round(float((H - 1) - y), 2)] for x, y in st]
     cfg = dict(W=W_, H=H, xs=xs.tolist(), ys=ys.tolist(), ra=ra.tolist(), dec=dec.tolist(), cb=callback,
                scale=float(sol["scale"]), stars=stars, known=known or [], cb2=circle_callback,
-               rmax=round(max(0.5, min(30.0, min(W_, H) * float(sol["scale"]) / 120.0)), 2))
+               rmax=round(max(0.5, min(60.0, min(W_, H) * float(sol["scale"]) / 120.0)), 2))
     cw = int(min(width, round(width * W_ / H)))     # tall images: keep the canvas within width x width
     ch = int(round(cw * H / W_))
     return """
@@ -870,7 +870,7 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
   </div>
   <div style="margin-bottom:6px;font-size:12px;color:#A3A8AE;display:flex;align-items:center;gap:8px">
    <button id="Q{uid}" title="Circle tool: click to place, or press and drag to draw it to the nebula's size">Circle</button>
-   <input id="Z{uid}" type="range" min="0.05" max="{rmax}" step="0.05" value="1" style="width:150px">
+   <input id="Z{uid}" type="range" min="0.05" max="{rmax}" step="0.05" value="1" style="width:180px" title="Circle radius, up to 1 degree">
    <span id="Y{uid}" style="min-width:90px">radius 1.00'</span>
    <button id="A{uid}" title="Analyse the area inside the circle and use it in the report">Analyse circle</button>
   </div>

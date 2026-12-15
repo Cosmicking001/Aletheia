@@ -725,6 +725,18 @@ def apply(ui, base, extra_panels=()):
 
     main = W.HBox([vtabs, explorer, center, insp])
     main.add_class("ws-main")
+    # Session 40: the old layout must not show the same output areas a second time (hidden): every picture's
+    # script then ran twice, so Circle, Blink and other toggles switched on and straight off again
+    outs = {id(w) for w in (ui.mine_all_out, ui.mine_meas_out, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out,
+                            ui.mine_uploader)}
+
+    def prune(box):
+        if not hasattr(box, "children"):
+            return
+        box.children = tuple(c for c in box.children if id(c) not in outs)
+        for c in box.children:
+            prune(c)
+    prune(ui.mine)
     hidden = W.VBox([ui.mine, ui.search_panel, ui.options], layout=lay(display="none"))
     kids = [W.HTML(app_mod.APP_CSS + css), menu, tools, main, status, ui.sc_box, hidden]   # base skin, then ours
     ui.ui.children = tuple(kids)

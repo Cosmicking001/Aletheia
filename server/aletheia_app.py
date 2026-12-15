@@ -2474,7 +2474,7 @@ class AletheiaApp:
                 import astropy.units as u
                 ra, dec, rad = self.mine_circle
                 view = self._compare_field(dict(rows=self._target_rows()),
-                                           area=(SkyCoord(ra * u.deg, dec * u.deg), float(max(4.0, 2.4 * rad * 60.0))))
+                                           area=(SkyCoord(ra * u.deg, dec * u.deg), float(max(4.0, 2.4 * rad))))
             else:
                 view = self._compare_view()
         except ValueError as exc:
