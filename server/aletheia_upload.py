@@ -285,6 +285,45 @@ def waited(fn, limit_s, what):
 
 
 # ----------------------------------------------------------------------------- checking
+def engine_stars(d, nmax=200):
+    """Session 41e: the stars for the astrometry.net engine, found by astrometry.net's own detector (image2xy,
+    installed with the engine), brightest first. It copes with crowded Milky Way fields full of nebulosity
+    where find_stars picks knots of nebula; tested on the G304.4-3.1 picture, which solved in 2 s with these
+    stars and never with find_stars. Falls back to find_stars when image2xy is not installed."""
+    import shutil
+    import subprocess
+    import tempfile
+    exe = shutil.which("image2xy")
+    if exe:
+        try:
+            with tempfile.TemporaryDirectory(prefix="aletheia_xy_") as tmp:
+                src, out = Path(tmp) / "img.fits", Path(tmp) / "img.xy.fits"
+                a = np.nan_to_num(np.asarray(d, dtype=np.float32), nan=float(np.nanmedian(d)))
+                fits.PrimaryHDU(a).writeto(src, overwrite=True)
+                subprocess.run([exe, "-O", "-o", str(out), str(src)], capture_output=True, timeout=120)
+                with fits.open(out) as h:
+                    t = h[1].data
+                    x, y, fl = (np.asarray(t["X"], float) - 1.0, np.asarray(t["Y"], float) - 1.0,
+                                np.asarray(t["FLUX"], float))
+            o = np.argsort(-fl)[:nmax]
+            if len(o) >= 8:
+                return np.column_stack([x[o], y[o]])
+        except Exception:
+            pass
+    try:   # SEP (Source Extractor as a Python library): same kind of detector, installed with Aletheia
+        import sep
+        a = np.ascontiguousarray(np.nan_to_num(np.asarray(d, dtype=np.float32), nan=float(np.nanmedian(d))))
+        bk = sep.Background(a, bw=32, bh=32)
+        o = sep.extract(a - bk, 3.0, err=bk.globalrms, minarea=3, deblend_cont=0.005)
+        o = o[o["flag"] == 0]
+        o = o[np.argsort(-o["flux"])][:nmax]
+        if len(o) >= 8:
+            return np.column_stack([np.asarray(o["x"], float), np.asarray(o["y"], float)])
+    except Exception:
+        pass
+    return find_stars(d, nmax=nmax)
+
+
 def find_stars(d, nmax=300):
     """Bright, isolated peaks with simple centroids (display pixels)."""
     from scipy import ndimage
@@ -676,7 +715,7 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
             # no pixel scale and no Gaia download, and takes seconds once the index files are in place.
             try:
                 import aletheia_index as ix
-                xy = find_stars(disp, nmax=200)
+                xy = engine_stars(disp, nmax=200)
                 field = max(disp.shape) * scale_guess / 60.0 if scale_guess else None
                 res = ix.solve(xy, disp.shape, centre_guess.ra.deg, centre_guess.dec.deg, index_dirs, progress,
                                field_arcmin=field, fetch=index_fetch)
@@ -693,7 +732,7 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
                 import aletheia_index as ix
                 if ix.sky_ready(index_dirs[0]):
                     width_am = (max(disp.shape) * scale_guess / 60.0) if scale_guess else None
-                    res = ix.solve_sky(find_stars(disp, nmax=200), disp.shape, index_dirs[0], progress,
+                    res = ix.solve_sky(engine_stars(disp, nmax=200), disp.shape, index_dirs[0], progress,
                                        width_arcmin=width_am if not scale_from_memory else None,
                                        memory_file=(Path(scales_file).with_name("sky_solves.json")
                                                     if scales_file else None))
@@ -739,7 +778,7 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
             # Session 24: a blind solve on the whole sky (wide fields only)
             try:
                 import aletheia_index as ix
-                res = ix.solve_blind(find_stars(disp, nmax=200), disp.shape, index_dirs, progress, fetch=index_fetch)
+                res = ix.solve_blind(engine_stars(disp, nmax=200), disp.shape, index_dirs, progress, fetch=index_fetch)
                 w, k = res["wcs"], 1
                 method = f"astrometry.net engine on this computer, blind ({res['matched']} stars matched)"
             except Exception as exc:

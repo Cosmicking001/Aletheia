@@ -128,7 +128,7 @@ def solve(disp, scale_guess=None, hint=None, progress=print, limit_s=TOTAL_LIMIT
                      + (f" ({n} of {len(fovs)}, {time.time() - t0:.0f} s so far)..." if len(fovs) > 1 else "..."))
             base = Path(tmp) / f"try{n}"
             db, abbr = database(fov)      # Session 41d: the right database for this field size
-            cmd = [exe, "-f", str(img), "-o", str(base), "-d", db, "-D", abbr, "-fov", f"{fov:.3f}", "-z", "0", "-wcs"]
+            cmd = [exe, "-f", str(img), "-o", str(base), "-d", db, "-D", abbr, "-fov", f"{fov:.3f}", "-z", "1" if min(disp.shape) < 1600 else "0", "-wcs"]   # Session 41e: no binning of small pictures
             if hint is not None:
                 cmd += ["-ra", f"{hint.ra.deg / 15.0:.5f}", "-spd", f"{hint.dec.deg + 90.0:.4f}",
                         "-r", f"{max(15.0, 2.0 * fov):.0f}"]
