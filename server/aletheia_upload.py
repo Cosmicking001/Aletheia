@@ -40,16 +40,54 @@ def _to_uint8(a):
     return (np.clip((a - lo) / (hi - lo + 1e-9), 0, 1) * 255).astype(np.uint8)
 
 
+READ_MAX_SIDE = 6000     # Session 41: very large pictures (mosaics) are reduced while they are read
+
+
+def _read_factor(w, h):
+    return max(1, int(np.ceil(max(w, h) / READ_MAX_SIDE)))
+
+
+def _scale_header(header, f):
+    """A FITS WCS for a picture reduced by f while reading (pixel centres move with the block average)."""
+    if header is None or f <= 1:
+        return header
+    h = header.copy()
+    for k in ("CRPIX1", "CRPIX2"):
+        if k in h:
+            h[k] = (h[k] - 0.5) / f + 0.5
+    for k in ("CDELT1", "CDELT2", "CD1_1", "CD1_2", "CD2_1", "CD2_2"):
+        if k in h:
+            h[k] = h[k] * f
+    for k in ("NAXIS1", "NAXIS2"):
+        if k in h:
+            h[k] = int(h[k] // f)
+    for k in [k for k in h if k.startswith(("A_", "B_", "AP_", "BP_"))]:
+        del h[k]                    # distortion terms do not survive the reduction; the linear WCS stays
+    return h
+
+
 def read_image(path):
-    """Returns (grey float32 2D, rgb uint8 HxWx3 or None, header or None); rows run bottom to top (FITS)."""
+    """Returns (grey float32 2D, rgb uint8 HxWx3 or None, header or None); rows run bottom to top (FITS).
+    Session 41: pictures longer than READ_MAX_SIDE are reduced while reading (JPEG decodes small directly), so
+    mosaics of 20,000+ pixels load in seconds and fit in memory."""
     p = Path(path)
     ext = p.suffix.lower()
     if ext in (".fits", ".fit", ".fts"):
-        with fits.open(p, memmap=False) as hdul:
+        with fits.open(p, memmap=True) as hdul:
             hdu = next((h for h in hdul if getattr(h, "data", None) is not None and h.data.ndim in (2, 3)), None)
             if hdu is None:
                 raise ValueError("this FITS file has no image")
-            d, header = np.asarray(hdu.data, dtype=np.float32), hdu.header.copy()
+            raw = hdu.data
+            hw = raw.shape[-2:] if raw.ndim == 2 or raw.shape[0] == 3 else raw.shape[:2]
+            f = _read_factor(hw[1], hw[0])
+            if raw.ndim == 2:
+                d = reduce(np.asarray(raw), f) if f > 1 else np.asarray(raw, dtype=np.float32)
+            elif raw.shape[0] == 3:
+                d = np.stack([reduce(np.asarray(raw[i]), f) for i in range(3)]) if f > 1 else \
+                    np.asarray(raw, dtype=np.float32)
+            else:
+                d = reduce(np.asarray(raw), f) if f > 1 else np.asarray(raw, dtype=np.float32)
+            d, header = np.asarray(d, dtype=np.float32), _scale_header(hdu.header.copy(), f)
         if d.ndim == 2:
             return d, None, header
         cube = np.moveaxis(d, 0, -1) if d.shape[0] == 3 else d
@@ -58,10 +96,27 @@ def read_image(path):
         return cube.mean(axis=2), _to_uint8(cube), header
     if ext in (".tif", ".tiff"):
         import tifffile
-        arr = np.asarray(tifffile.imread(p))
+        arr = tifffile.memmap(p) if _tiff_plain(p) else tifffile.imread(p)
+        f = _read_factor(arr.shape[1], arr.shape[0])
+        if f > 1:   # block average in bands of rows, so the full-size picture is never held as floats
+            rows = []
+            for y0 in range(0, (arr.shape[0] // f) * f, f * 256):
+                rows.append(reduce(np.asarray(arr[y0:min(y0 + f * 256, (arr.shape[0] // f) * f)]), f))
+            red = np.concatenate(rows)
+            arr = red.astype(arr.dtype) if np.issubdtype(arr.dtype, np.integer) else red
+        else:
+            arr = np.asarray(arr)
     elif ext in (".jpg", ".jpeg", ".png"):
         from PIL import Image
+        Image.MAX_IMAGE_PIXELS = None          # mosaics are large on purpose
         im = Image.open(p)
+        f = _read_factor(*im.size)
+        if f > 1:
+            if ext in (".jpg", ".jpeg"):
+                im.draft("RGB" if im.mode != "L" else "L", (im.size[0] // f, im.size[1] // f))   # fast small decode
+            f2 = _read_factor(*im.size)
+            if f2 > 1:
+                im = im.reduce(f2)
         arr = np.asarray(im if im.mode in ("L", "I;16", "I") else im.convert("RGB"))
     else:
         raise ValueError(f"file type {ext} not supported (use {', '.join(IMAGE_TYPES)})")
@@ -71,6 +126,15 @@ def read_image(path):
         rgb = arr if arr.dtype == np.uint8 else _to_uint8(arr)
         return arr.astype(np.float32).mean(axis=2), rgb, None
     return arr.astype(np.float32), None, None
+
+
+def _tiff_plain(p):
+    try:
+        import tifffile
+        with tifffile.TiffFile(p) as t:
+            return t.pages[0].is_memmappable
+    except Exception:
+        return False
 
 
 def reduce(a, f):
