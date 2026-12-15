@@ -267,7 +267,9 @@ def pn_g_coord(text):
     """'PN G206.2+05.4', 'PNG206.2+05.4', 'PN-G 206.2-05.4' (also inside a file name) -> SkyCoord, else None.
     Good to about 0.1 deg: enough as a rough position."""
     import re as _re
-    m = _re.search(r"PN[\s_\-]*G[\s_\-]*(\d{3}\.\d)\s*([+-]\d{2}\.\d)", str(text), _re.I)
+    m = _re.search(r"PN[\s_\-]*G[\s_\-]*(\d{3}\.\d)\s*([+-]\d{2}\.\d)", str(text), _re.I) or \
+        _re.search(r"(?:^|[^A-Za-z0-9])G[\s_\-]?(\d{1,3}\.\d{1,2})\s*([+-]\d{1,2}\.\d{1,2})(?![0-9])", str(text))
+    # Session 41: also plain galactic names such as SNR G304.4-3.1
     if not m:
         return None
     import astropy.units as u
@@ -2789,6 +2791,9 @@ class AletheiaApp:
         import astropy.units as u
         from astropy.coordinates import SkyCoord
         text = (self.mine_hint.value or "").strip()
+        if not text and (self.pos.value or "").strip():   # Session 41: the Go to box counts as a rough position
+            text = self.pos.value.strip()
+            say(f"no rough position typed: using the Go to box ({text})")
         if not text:
             return None
         g = pn_g_coord(text)
