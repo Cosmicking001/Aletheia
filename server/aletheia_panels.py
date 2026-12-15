@@ -652,9 +652,13 @@ def covering_ids(coord, radius_deg, lister=None):
     import requests
     try:
         r = requests.get(_mocserver(), params={"RA": coord.ra.deg, "DEC": coord.dec.deg, "SR": radius_deg,
-                                            "get": "id", "fmt": "json"}, timeout=30)
+                                            "get": "id", "fmt": "json", "MAXREC": 100000}, timeout=30)
         r.raise_for_status()
-        ids = r.json()
-        return {i for i in ids if isinstance(i, str)} or None
+        ids = {i for i in r.json() if isinstance(i, str)}
+        # Session 40c: an answer without DSS2 (which covers the whole sky) is a cut or broken answer: then trust
+        # nothing and grey out nothing, instead of hiding surveys that do cover the field
+        if not any(i.upper().startswith("CDS/P/DSS2") for i in ids):
+            return None
+        return ids or None
     except Exception:
         return None
