@@ -34,5 +34,20 @@ if ! ls /opt/astap/d50_* >/dev/null 2>&1 && ! ls /opt/astap/d80_* >/dev/null 2>&
     sleep 5
   done
 fi
+# Session 41d: wide-field star databases (G05 for 3 to 20 deg, about 100 MB; W08 for over 20 deg, tiny)
+for W in g05_star_database w08_star_database_mag08_astap; do
+  if ! ls /opt/astap/${W:0:3}_* >/dev/null 2>&1; then
+    echo "downloading the ASTAP wide-field star database ${W:0:3} (once)..."
+    DB=/opt/aletheia/downloads; mkdir -p $DB
+    for i in $(seq 1 10); do
+      if curl -fL -C - --speed-limit 5000 --speed-time 60 -o "$DB/$W.deb" \
+           "https://sourceforge.net/projects/astap-program/files/star_databases/$W.deb/download"; then
+        if dpkg -i "$DB/$W.deb"; then rm -f "$DB/$W.deb"; fi
+        break
+      fi
+      sleep 5
+    done
+  fi
+done
 systemctl restart aletheia.service
 echo "updated; the page restarts in a few seconds (the previous version is kept in $APP.old)"

@@ -25,7 +25,7 @@ BINARIES = ("astap_cli", "astap-cli", "/opt/astap/astap_cli", "/opt/astap/astap"
 RUN_LIMIT_S = 120         # one ASTAP run (a whole-sky search for a small field can take minutes)
 TOTAL_LIMIT_S = 480       # all runs for one picture (a field-size ladder when the scale is unknown)
 # field heights (degrees) tried when the pixel scale is unknown, most common amateur fields first
-FOV_LADDER = (1.0, 0.6, 1.6, 0.4, 2.5, 0.25, 4.0, 6.5)
+FOV_LADDER = (1.0, 0.6, 1.6, 0.4, 2.5, 0.25, 4.0, 6.5, 10.0, 16.0)   # Session 41d: wide fields too
 
 
 def binary():
@@ -36,10 +36,17 @@ def binary():
     return None
 
 
-def database():
-    """(folder, abbreviation) of the installed star database, or (None, None)."""
-    for d in DB_DIRS:
-        for abbr in ("d80", "d50", "d20", "d05", "v50", "g05"):
+def database(fov_deg=None):
+    """(folder, abbreviation) of the installed star database for this field, or (None, None).
+    Session 41d: the D databases cover fields up to about 6 deg; wider fields need G05 (3 to 20 deg) or W08
+    (over 20 deg), which update.sh now installs too."""
+    order = ("d80", "d50", "d20", "d05", "v50", "g05", "w08")
+    if fov_deg and fov_deg > 20:
+        order = ("w08", "g05") + order
+    elif fov_deg and fov_deg > 5:
+        order = ("g05", "w08") + order
+    for abbr in order:
+        for d in DB_DIRS:
             if glob.glob(os.path.join(d, f"{abbr}_*.*")):
                 return d, abbr
     return None, None
@@ -120,9 +127,11 @@ def solve(disp, scale_guess=None, hint=None, progress=print, limit_s=TOTAL_LIMIT
             progress(f"ASTAP on this computer: field about {fov:.2f} deg, searching {where}"
                      + (f" ({n} of {len(fovs)}, {time.time() - t0:.0f} s so far)..." if len(fovs) > 1 else "..."))
             base = Path(tmp) / f"try{n}"
+            db, abbr = database(fov)      # Session 41d: the right database for this field size
             cmd = [exe, "-f", str(img), "-o", str(base), "-d", db, "-D", abbr, "-fov", f"{fov:.3f}", "-z", "0", "-wcs"]
             if hint is not None:
-                cmd += ["-ra", f"{hint.ra.deg / 15.0:.5f}", "-spd", f"{hint.dec.deg + 90.0:.4f}", "-r", "15"]
+                cmd += ["-ra", f"{hint.ra.deg / 15.0:.5f}", "-spd", f"{hint.dec.deg + 90.0:.4f}",
+                        "-r", f"{max(15.0, 2.0 * fov):.0f}"]
             else:
                 cmd += ["-r", "180"]
             try:
