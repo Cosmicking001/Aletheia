@@ -630,7 +630,7 @@ def solve_sky(xy, shape, folder, progress=print, width_arcmin=None, limit_total_
             plan.append((by_name[mem["group"]][0] + " (as last time)", by_name[mem["group"]]) + rng(mem["width"]))
         # Session 40: wide fields first. Their index files are small, so a wide picture solves in seconds and a
         # narrow one loses only a few seconds here, instead of waiting for every narrow group first.
-        order = sorted(SKY_GROUPS, key=lambda g: 0 if g[2] >= 60 else 1)
+        order = sorted(SKY_GROUPS, key=lambda g: -g[3])   # Session 42c: widest first (smallest files, fastest)
         for g in order:
             plan.append((g[0], g, 0.6 * g[2] * 60.0 / longest, min(MAX_SCALE, 1.6 * g[3] * 60.0 / longest)))
     tried, ran = [], False
@@ -641,6 +641,7 @@ def solve_sky(xy, shape, folder, progress=print, width_arcmin=None, limit_total_
             tried.append(f"{label} (not downloaded)")
             continue
         batches = _batches(paths)
+        run_s = 12 if g[2] >= 60 else SKY_RUN_S   # Session 42c: wide files are small, a match comes in seconds
         waiting, running, timed_out = list(enumerate(batches, 1)), [], False
         progress(f"whole-sky solve on this computer: {label} (step {gi} of {len(plan)}, {len(batches)} parts, "
                  f"{min(workers, len(batches))} at a time, {time.time() - t0:.0f} s so far)...")
@@ -672,7 +673,7 @@ def solve_sky(xy, shape, folder, progress=print, width_arcmin=None, limit_total_
                             _sky_remember(memory_file, key, g[0], width)
                             return dict(wcs=w, logodds=lo_, matched=nm, stage=f"whole sky, {g[0]}",
                                         seconds=round(time.time() - t0, 1))
-                    elif time.time() - h["t"] > SKY_RUN_S:
+                    elif time.time() - h["t"] > run_s:
                         running.remove((bi, h))
                         _kill_engine(h)
                         h["td"].cleanup()
