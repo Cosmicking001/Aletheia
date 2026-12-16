@@ -34,6 +34,12 @@ if ! ls /opt/astap/d50_* >/dev/null 2>&1 && ! ls /opt/astap/d80_* >/dev/null 2>&
     sleep 5
   done
 fi
+# Session 42c: astrometry.net's own star detector (image2xy), the best star lists for crowded fields
+if ! command -v image2xy >/dev/null 2>&1; then
+  echo "installing astrometry.net's star detector (once)..."
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends astrometry.net >/dev/null 2>&1 || \
+    echo "  could not install it now; Aletheia uses its own SEP detector instead"
+fi
 # Session 41d: wide-field star databases (G05 for 3 to 20 deg, about 100 MB; W08 for over 20 deg, tiny)
 for W in g05_star_database w08_star_database_mag08_astap; do
   if ! ls /opt/astap/${W:0:3}_* >/dev/null 2>&1; then

@@ -436,7 +436,7 @@ def order_stages(field_arcmin=None):
 # two passes: first every stage with the 50 brightest stars (a correct match is found in about a second, a
 # hopeless search gives up quickly), then the downloaded stages again with 150 stars (crowded wide fields
 # whose brightest stars are flattened in a JPG need more of them)
-PASSES = ((50, 30), (150, 60))       # (stars, seconds per engine run)
+PASSES = ((60, 15), (200, 25))       # (stars, seconds per engine run); Session 42c: good stars match in seconds
 
 
 def solve(xy, shape, ra_deg, dec_deg, folders, progress=print, field_arcmin=None, hint_radius_deg=None,
@@ -529,8 +529,8 @@ SKY_GROUPS = (
     ("fields 5' to 14'", [("5200", 1)], 5, 14),
 )
 SKY_BATCH_MB = 1600       # index files given to one engine run (keeps memory use moderate)
-SKY_RUN_S = 60            # one engine run on one batch
-SKY_TOTAL_S = 900         # everything, when the field size is unknown
+SKY_RUN_S = 45            # one engine run on one batch (Session 42c: was 60)
+SKY_TOTAL_S = 300         # everything, when the field size is unknown (Session 42c: was 900)
 
 
 def sky_files(groups=SKY_GROUPS):

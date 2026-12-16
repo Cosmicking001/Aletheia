@@ -313,9 +313,11 @@ def engine_stars(d, nmax=200):
     try:   # SEP (Source Extractor as a Python library): same kind of detector, installed with Aletheia
         import sep
         a = np.ascontiguousarray(np.nan_to_num(np.asarray(d, dtype=np.float32), nan=float(np.nanmedian(d))))
-        bk = sep.Background(a, bw=32, bh=32)
-        o = sep.extract(a - bk, 3.0, err=bk.globalrms, minarea=3, deblend_cont=0.005)
+        bk = sep.Background(a, bw=16, bh=16)      # Session 42c: a fine background follows the nebulosity
+        o = sep.extract(a - bk, 5.0, err=bk.globalrms, minarea=3, deblend_cont=0.005)
         o = o[o["flag"] == 0]
+        ell = o["a"] / np.maximum(o["b"], 1e-3)
+        o = o[(ell < 1.5) & (o["npix"] < 200)]   # round and compact: stars, not knots of nebula
         o = o[np.argsort(-o["flux"])][:nmax]
         if len(o) >= 8:
             return np.column_stack([np.asarray(o["x"], float), np.asarray(o["y"], float)])
@@ -727,7 +729,7 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
                 progress(f"local solve did not work ({quick_note})")
         # Session 32: no position, but the whole-sky index files are on this computer: the astrometry.net
         # engine searches the whole sky here, like the website does
-        if w is None and centre_guess is None and index_dirs is not None:
+        if w is None and index_dirs is not None:   # Session 42c: also when a position was given but did not match
             try:
                 import aletheia_index as ix
                 if ix.sky_ready(index_dirs[0]):
