@@ -1002,6 +1002,11 @@ except Exception:
 _IN_POLL = {"on": False}   # Session 27e: True while the screen listens for Stop during a solve
 
 
+def html_escape(t):
+    import html
+    return html.escape(str(t))
+
+
 class AletheiaApp:
     """First working interface (Colab), Session 8c. Two views:
     Grid    - every ticked survey side by side (Adjust jumps to Inspect); switched by two buttons
@@ -1317,7 +1322,11 @@ class AletheiaApp:
             def go(*a, **k):
                 threading.Thread(target=lambda: fn(*a, **k), daemon=True, name=f"aletheia-{name}").start()
             return go
-        self.callbacks = {"aletheia.pick": in_thread(self._logged(self._mine_picked, "your image: click"), "pick"),
+        def queued(fn, name):   # Session 44: a click on the image waits its turn like every other job
+            def go(*a, **k):
+                self._threaded(lambda: fn(*a, **k), name)()
+            return go
+        self.callbacks = {"aletheia.pick": queued(self._logged(self._mine_picked, "your image: click"), "Analyse click"),
                           "aletheia.chunk": self._logged(self._mine_chunk, "your image: upload"),
                           "aletheia.circle": in_thread(self._logged(self._mine_circle, "your image: circle"), "circle")}
         try:   # a click on your solved image sends its position back here (Colab; the web edition uses a bridge)
@@ -1562,6 +1571,13 @@ class AletheiaApp:
                 todo = [x for x in self.registry if x["key"] in wanted]
                 self.panel.update(pn.fetch_panel_parallel(coord, self.fov, todo, 400, self.fetcher,
                                                           self.workers, self._progress))
+                # Session 44: a survey that failed to download (a busy server, a slow answer) is tried once more
+                # before anything is called "not covered"
+                again = [x for x in todo if str(self.panel.get(x["key"], {}).get("status", "")).startswith("error")]
+                if again:
+                    self.status.value = f"&nbsp;Trying {len(again)} survey download(s) once more..."
+                    self.panel.update(pn.fetch_panel_parallel(coord, self.fov, again, 400, self.fetcher,
+                                                              self.workers, self._progress))
                 self.status.value = "&nbsp;Images done; finishing catalogue checks..."
                 self._set_progress(84, "catalogue checks")
                 self.result = fa.result()
@@ -1612,10 +1628,11 @@ class AletheiaApp:
         for k, cb in self.boxes.items():
             if k == "diff":
                 ok = bool(self.diffs) or any(self._covered(x) for x in self.PAIRS["diff"][::2])
-            elif k in self.panel:
-                ok = self.panel[k]["status"] == "ok"
-            else:
-                ok = self._covered(k)
+            elif k in self.panel and self.panel[k]["status"] == "ok":
+                ok = True
+            else:   # Session 44: a failed download no longer unticks a survey; only a footprint with no data does
+                ok = self._covered(k) and not (k in self.panel and self.panel[k]["status"] == "no coverage"
+                                               and self.covered is None)
             cb.disabled = not ok
             if not ok and cb.value:
                 cb.value = False
@@ -1623,11 +1640,16 @@ class AletheiaApp:
 
     def _coverage_text(self):
         names = {r["key"]: r["label"] for r in self.registry}
-        have = [names[k] for k in names if self._covered(k) and not (k in self.panel and self.panel[k]["status"] != "ok")]
-        missing = [names[k] for k in names if names[k] not in have]
+        failed = [names[k] for k in names if self._covered(k) and k in self.panel
+                  and str(self.panel[k]["status"]).startswith("error")]
+        have = [names[k] for k in names if self._covered(k) and names[k] not in failed
+                and not (k in self.panel and self.panel[k]["status"] == "no coverage")]
+        missing = [names[k] for k in names if names[k] not in have and names[k] not in failed]
         src = "CDS survey footprints" if self.covered is not None else "downloads so far"
-        return (f"This field is covered by {len(have)} of {len(names)} surveys ({src}). "
-                + (f"Not covered here: {', '.join(missing)}." if missing else ""))
+        return (f"This field is covered by {len(have) + len(failed)} of {len(names)} surveys ({src}). "
+                + (f"Not covered here: {', '.join(missing)}. " if missing else "")
+                + (f"Covered, but the download did not arrive this time (the survey server was slow): "
+                   f"{', '.join(failed)}; tick it again or analyse again to retry." if failed else ""))
 
     def _fetch_missing(self):
         """A survey was ticked after the analysis: download just what is now needed."""
@@ -1646,8 +1668,8 @@ class AletheiaApp:
         for k, cb in self.boxes.items():
             if not cb.value or cb.disabled:
                 continue
-            if k != "diff" and k not in self.panel:
-                continue
+            if k != "diff" and (k not in self.panel or self.panel[k].get("data") is None):
+                continue   # Session 44: a ticked survey whose download did not arrive has no picture to show
             if k == "diff":
                 for name, dd in self.diffs.items():
                     out[f"diff:{name}"] = dict(dd, label=dd["label"], is_diff=True, group="H-alpha", kind="grey",
@@ -1735,7 +1757,19 @@ class AletheiaApp:
                                           "Views, Blink, Night and the tabs work meanwhile.")
                 return
             self._worker_name = name
-            self._worker = threading.Thread(target=self._safe(lambda: fn()), daemon=True, name=f"aletheia-{name}")
+
+            def timed():   # Session 44: every job is written with its time to Logs/actions_log.txt
+                import time as _t
+                t0 = _t.time()
+                self._action_log(f"{name}: start ({self.mine_files.value})")
+                self._busy_flag(name)
+                try:
+                    self._safe(lambda: fn())()
+                finally:
+                    self._busy_flag("")
+                    self._action_log(f"{name}: end after {_t.time() - t0:.1f} s; "
+                                     + " ".join(str(self.mine_status.value).replace("&nbsp;", " ").split())[:200])
+            self._worker = threading.Thread(target=timed, daemon=True, name=f"aletheia-{name}")
             self._worker.start()
         return handler
 
@@ -2234,6 +2268,29 @@ class AletheiaApp:
             self.mine_stop.layout.display = "none"
             self.mine_stop.disabled = False
 
+    def _busy_flag(self, name):
+        """Session 44: the page knows which job runs (data-busy on the workspace; used by the smoke test)."""
+        try:
+            ch = getattr(self, "_ws_chrome", None)
+            if ch is not None:
+                ch.send({"busy": name})
+        except Exception:
+            pass
+
+    def _action_log(self, msg):
+        """Session 44: one line per job (what, how long, how it ended) in results/actions_log.txt and Logs."""
+        import re as _re
+        import time as _t
+        try:
+            f = self.base / "results" / "actions_log.txt"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            text = " ".join(_re.sub("<[^>]+>", " ", str(msg)).split())
+            old = f.read_text(encoding="utf-8").splitlines(keepends=True)[-599:] if f.exists() else []
+            f.write_text("".join(old) + f"{_t.strftime('%Y-%m-%d %H:%M:%S')}  {text[:300]}\n", encoding="utf-8")
+            hl.mirror(f)
+        except Exception:
+            pass
+
     def _solve_log(self, msg):
         """Session 28c: one line per step in Aletheia/results/solve_log.txt (kept short: the last 400 lines)."""
         import re as _re
@@ -2246,6 +2303,7 @@ class AletheiaApp:
                    f"{' '.join(text.split())[:240]}\n"
             old = f.read_text(encoding="utf-8").splitlines(keepends=True)[-399:] if f.exists() else []
             f.write_text("".join(old) + line, encoding="utf-8")
+            hl.mirror(f)
         except Exception:
             pass
 
@@ -2285,13 +2343,15 @@ class AletheiaApp:
                 self.mine_status.value = "&nbsp;" + m
                 self._solve_log(m)
                 self._tick()
-            hint = self._hint_coord(say)
+            hint = getattr(self, "_hint_override", None) or self._hint_coord(say)
             if hint is None and not (self.mine_hint.value or "").strip():   # Session 23b: the file name may say it
                 hint = self._hint_from_filename(self.mine_files.value, say)
             sol = up.plate_solve(self.mine_paths.get(self.mine_files.value, self._uploads() / self.mine_files.value),
                                  self._api_key(), say, cache_dir=self.base / "results" / "solved", hint=hint,
                                  scales_file=self.base / "config" / "plate_scales.json",
-                                 index_dirs=self._index_dirs(), width_deg=up.parse_width(self.mine_width.value))
+                                 index_dirs=self._index_dirs(),
+                                 width_deg=getattr(self, "_width_override", None) or up.parse_width(self.mine_width.value),
+                                 budget_s=getattr(self, "_budget_override", None))
             up.save_solution(sol, self.base / "results" / "solved")
             self.mine_sol, self.mine_points, self.mine_known, self.mine_circle = sol, [], [], None
             self._clear_object(Path(str(self.mine_files.value)).name)
@@ -2748,8 +2808,27 @@ class AletheiaApp:
                 return
             k = r["known"]
             best = (self.card or {}).get("best")
-            step("Survey and catalogue analysis", True,
-                 f"{r['desc']['pn_g']}; known-object check: {k['verdict']}" + (f"; evidence leans towards {best}" if best else ""))
+            verdict = str(k["verdict"])
+            unchecked = "NOT CHECKED" in verdict.upper()
+            if unchecked:   # Session 44: a check that could not run is never shown as passed
+                verdict = "not checked (SIMBAD, HASH or VizieR did not answer: press Analyse again)"
+            step("Survey and catalogue analysis", not unchecked,
+                 f"{r['desc']['pn_g']}; known-object check: {verdict}" + (f"; evidence leans towards {best}" if best else ""))
+            # Session 44: the central star and white dwarf search, named in its own line
+            try:
+                import aletheia_cspn as cs
+                stars = (r.get("cspn") or {}).get("stars") or []
+                if stars:
+                    line, why = cs.plain_summary(stars[0], len(stars))
+                    wd = [x for x in stars if (x.get("p_wd") or 0) >= 0.75]
+                    step("Central star and white dwarf search", True,
+                         f"best of {len(stars)} Gaia stars: {line}" + (f" ({why})" if why else "")
+                         + (f"; {len(wd)} likely white dwarf(s) in the area" if wd else "; no likely white dwarf listed"))
+                else:
+                    step("Central star and white dwarf search", False,
+                         "no Gaia star found in the search area (or Gaia did not answer)")
+            except Exception as exc:
+                hl.log_problem("run everything: central star line", exc)
             # 5. compare with the surveys
             try:
                 view = self._compare_view()
@@ -2795,7 +2874,8 @@ class AletheiaApp:
             from IPython.display import HTML, display
             display(HTML(f"<div style='font-family:-apple-system,Segoe UI,sans-serif;color:#E6E2D8;font-size:12px;"
                          f"background:rgba(28,28,30,0.62);border:1px solid rgba(255,255,255,0.08);border-radius:0;"
-                         f"padding:12px 16px;margin:8px 0'><div style='color:#E8A33D;margin-bottom:6px'>Run everything: "
+                         f"padding:12px 16px;margin:8px 0'><div style='color:#E8A33D;margin-bottom:6px'>Run everything on "
+                         f"{html_escape(Path(str(self.mine_files.value or '')).stem)}: "
                          f"{head} ({secs:.0f} s)</div>{rows}<div style='color:#A3A8AE;margin-top:8px'>Nothing has been "
                          f"sent. Every result is a candidate assessment; the views of stars and emission are viewing "
                          f"aids only.</div></div>"))
@@ -2822,7 +2902,9 @@ class AletheiaApp:
         from astropy.coordinates import SkyCoord
         text = (self.mine_hint.value or "").strip()
         typed = bool(text)
-        if not text and (self.pos.value or "").strip():   # Session 41: the Go to box counts as a rough position
+        # Session 41: the Go to box counts as a rough position. Session 44: only when you typed it there; a position
+        # Aletheia filled in for the previous picture is not a hint for this one (it sent a solve down a slow path)
+        if not text and (self.pos.value or "").strip() and self.pos.value != getattr(self, "_pos_auto", None):
             text = self.pos.value.strip()
             say(f"no rough position typed: using the Go to box ({text})")
         if not text:
@@ -2933,6 +3015,71 @@ class AletheiaApp:
         return None
 
     def _mine_circle(self, ra, dec, radius_arcmin):
+        """Session 44: Analyse circle turns the circle into a picture of its own ("<picture> - Circle N"), solves it
+        again from the circle's centre and runs every step on it (see _circle_space)."""
+        if self.mine_sol is None:
+            return self._mine_circle_here(ra, dec, radius_arcmin)
+        self._threaded(lambda: self._circle_space(float(ra), float(dec), float(radius_arcmin)), "Analyse circle")()
+
+    def _circle_space(self, ra, dec, r):
+        import time as _t
+        import astropy.units as u
+        from astropy.coordinates import SkyCoord
+        import aletheia_circle as circ
+        parent = self.mine_sol
+        pname = Path(parent["path"]).name
+        self.mine_status.value = f"&nbsp;Cutting the circle out of {html_escape(pname)}..."
+        try:
+            out = circ.make(parent, ra, dec, r, self._uploads())
+        except Exception as exc:
+            hl.log_problem("analyse circle: cut-out", exc)
+            self.mine_status.value = (f"<span style='color:#E8A33D'>&nbsp;Could not cut the circle out: "
+                                      f"{html_escape(' '.join(str(exc).split())[:200])}</span>")
+            return
+        self._mine_list()
+        self.mine_paths.setdefault(out["name"], out["path"])
+        self.mine_files.options = list(self.mine_paths)
+        self.mine_files.value = out["name"]
+        width_deg = out["size"][0] * out["scale"] / 3600.0
+        t0 = _t.time()
+        self._hint_override, self._width_override, self._budget_override = SkyCoord(ra * u.deg, dec * u.deg), width_deg, 30
+        try:
+            self._mine_run()       # solved again, on its own, from the circle's centre
+        finally:
+            self._hint_override = self._width_override = self._budget_override = None
+        solved_alone = self.mine_sol is not None and Path(self.mine_sol["path"]).name == out["name"]
+        if not solved_alone:
+            # its own solve did not match in time: the position comes from the parent picture's solution
+            from astropy.io import fits
+            folder = self.base / "results" / "solved"
+            folder.mkdir(parents=True, exist_ok=True)
+            fits.PrimaryHDU(header=out["wcs_header"]).writeto(folder / f"{Path(out['name']).stem}_solved.fits",
+                                                              overwrite=True)
+            self._mine_run()
+            if self.mine_sol is None or Path(self.mine_sol["path"]).name != out["name"]:
+                return
+            self.mine_sol["method"] = f"position from {pname} (its own solve did not match within 30 s)"
+            how = "position taken from the parent picture"
+        else:
+            from astropy.wcs import WCS
+            import warnings
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                wd = WCS(out["wcs_header"], naxis=2)
+            H, W_ = self.mine_sol["disp"].shape
+            c_alone = self.mine_sol["centre"]
+            pr, pd = wd.all_pix2world((W_ - 1) / 2.0, (H - 1) / 2.0, 0)
+            off = c_alone.separation(SkyCoord(float(pr) * u.deg, float(pd) * u.deg)).arcsec
+            how = f"solved on its own in {_t.time() - t0:.0f} s; agrees with {pname} within {off:.1f}\""
+        self.mine_sol["circle_of"] = pname
+        self.mine_circle, self.mine_points = (ra, dec, r), [(ra, dec)]
+        self.mine_status.value = (f"&nbsp;<b>Circle {out['n']}</b> of {html_escape(pname)} is now its own picture "
+                                  f"({out['size'][0]} x {out['size'][1]} px, enlarged x{out['upscale']:.1f}; {how}). "
+                                  "Running every step on it...")
+        self._action_log(f"Circle {out['n']} of {pname}: {how}")
+        self._full_run()
+
+    def _mine_circle_here(self, ra, dec, radius_arcmin):
         """Session 21: the circle you drew on your image. Its centre is analysed with the circle's diameter as the
         object size, and the report rings exactly your circle."""
         ra, dec, r = float(ra), float(dec), float(radius_arcmin)
@@ -2947,7 +3094,7 @@ class AletheiaApp:
             self._analyse_at(ra, dec, None, "the point you clicked")
             return
         d = ac.describe(ac.parse_position(f"{float(ra):.6f} {float(dec):+.6f}"))
-        self.pos.value = f"{d['ra_hms']} {d['dec_dms']}"
+        self.pos.value = self._pos_auto = f"{d['ra_hms']} {d['dec_dms']}"
         self.status.value = f"&nbsp;Position set from your image ({d['pn_g']}): give a size if you know it, then " \
                             "press Analyse field"
 
@@ -2957,7 +3104,7 @@ class AletheiaApp:
             self.status.value = "&nbsp;Still busy with the previous search: click again when it has finished"
             return
         d = ac.describe(ac.parse_position(f"{float(ra):.6f} {float(dec):+.6f}"))
-        self.pos.value = f"{d['ra_hms']} {d['dec_dms']}"
+        self.pos.value = self._pos_auto = f"{d['ra_hms']} {d['dec_dms']}"
         self.cut.value = f"{cut_arcmin:.0f}" if cut_arcmin else ""
         if not keep_size and self.mine_circle is not None:   # a plain click after a circle: the circle's size no longer applies
             self.size.value = ""
@@ -3174,7 +3321,7 @@ def live_viewer_html(uid, coord, fov_arcmin, layers, start_index=0, ring_arcmin=
 <script>
 (function() {{
  const cfg = {cfg};
- const $ = (k) => document.getElementById(k + "{uid}");
+ const $ = (k) => document.getElementById(k + "{uid}") || {{style: {{}}, value: "", textContent: "", innerHTML: "", classList: {{add() {{}}, remove() {{}}, toggle() {{}}}}, addEventListener() {{}}}};   // Session 44: never throws after the view was replaced
  const err = (m) => {{ $("E").textContent = m; }};
  const settings = {{}};
  const defaults = (L) => ({{black: 2, white: 10, gamma: 1, stretch: L.colour ? "linear" : "asinh",

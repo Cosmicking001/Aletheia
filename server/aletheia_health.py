@@ -28,6 +28,22 @@ BASE = None                            # set by set_base(); used when log_proble
 
 
 # --------------------------------------------------------------------------- problem log
+MIRROR_DIRS = ("/mnt/e/Document aletheia/Logs",)   # Session 44: a copy you (and Claude) can open from Windows
+
+
+def mirror(path):
+    """Copies a log file to E:\\Document aletheia\\Logs when that drive is there. Never raises."""
+    try:
+        import shutil
+        for d in MIRROR_DIRS:
+            root = Path(d).parent
+            if root.is_dir():
+                Path(d).mkdir(exist_ok=True)
+                shutil.copyfile(path, Path(d) / Path(path).name)
+    except Exception:
+        pass
+
+
 def set_base(base):
     global BASE
     BASE = Path(base)
@@ -53,6 +69,7 @@ def log_problem(where, exc=None, note="", base=None):
             lines.append("".join(traceback.format_exception(type(exc), exc, exc.__traceback__)).rstrip())
         with p.open("a", encoding="utf-8") as fh:
             fh.write("\n".join(lines) + "\n")
+        mirror(p)
     except Exception:
         pass
 

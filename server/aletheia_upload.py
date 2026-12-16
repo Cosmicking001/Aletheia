@@ -419,6 +419,7 @@ QUICK_LIMIT_S = 40       # the quick solve gives up after this and hands over to
 SCALE_LADDER = (2.6, 4.1, 1.6, 6.6, 1.0, 10.5, 17.0, 0.62, 27.0)
 LADDER_STEP_S = 15
 LADDER_LIMIT_S = 120
+LOCAL_BUDGET_S = 60      # Session 44: every solve on this computer (engine, whole sky, ASTAP) ends within this
 GAIA_TIMEOUT_S = 45
 GAIA_TIERS = (0.12, 0.35, 1.0, 3.0)   # deg: at most four Gaia downloads per solve, shared by the scales tried
 
@@ -676,11 +677,12 @@ def parse_width(text):
 
 
 def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=None, hint=None, scales_file=None,
-                quick_gaia=None, index_dirs=None, index_fetch=None, width_deg=None):
+                quick_gaia=None, index_dirs=None, index_fetch=None, width_deg=None, budget_s=None):
     """hint: rough position (SkyCoord) of anything in the image, optional; scales_file: remembered pixel scales.
     index_dirs: (local folder, Drive folder) for the astrometry.net index files of the local solve (Session 23e);
     None = no local solve. index_fetch: replaces the index download (tests)."""
     t_start = time.time()
+    budget = float(budget_s or LOCAL_BUDGET_S)
     progress(f"reading {Path(path).name}...")
     grey, rgb, header = read_image(path)
     f = max(1, int(np.ceil(max(grey.shape) / MAX_SIDE)))
@@ -719,8 +721,12 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
                 import aletheia_index as ix
                 xy = engine_stars(disp, nmax=200)
                 field = max(disp.shape) * scale_guess / 60.0 if scale_guess else None
+                # Session 44: with the whole-sky library on this computer nothing is downloaded during a solve
+                # (a missing file used to start a web download that could hold the solve for a minute or more)
+                offline = index_dirs[1] is None and ix.sky_ready(index_dirs[0])
                 res = ix.solve(xy, disp.shape, centre_guess.ra.deg, centre_guess.dec.deg, index_dirs, progress,
-                               field_arcmin=field, fetch=index_fetch)
+                               field_arcmin=field, fetch=index_fetch, offline=offline,
+                               limit_total_s=min(20, 0.5 * budget) if offline else 420)
                 w, k = res["wcs"], 1
                 method = f"astrometry.net engine on this computer ({res['matched']} stars matched)"
             except Exception as exc:
@@ -729,13 +735,16 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
                 progress(f"local solve did not work ({quick_note})")
         # Session 32: no position, but the whole-sky index files are on this computer: the astrometry.net
         # engine searches the whole sky here, like the website does
+        sky_tried = False
         if w is None and index_dirs is not None:   # Session 42c: also when a position was given but did not match
             try:
                 import aletheia_index as ix
                 if ix.sky_ready(index_dirs[0]):
+                    sky_tried = True
                     width_am = (max(disp.shape) * scale_guess / 60.0) if scale_guess else None
                     res = ix.solve_sky(engine_stars(disp, nmax=200), disp.shape, index_dirs[0], progress,
                                        width_arcmin=width_am if not scale_from_memory else None,
+                                       limit_total_s=max(10.0, budget - (time.time() - t_start) - 8),
                                        memory_file=(Path(scales_file).with_name("sky_solves.json")
                                                     if scales_file else None))
                     w, k = res["wcs"], 1
@@ -756,7 +765,11 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
                     quick_note = (quick_note + "; " if quick_note else "") + f"ASTAP: {astp.why_not()}"
                     progress(f"ASTAP cannot run: {astp.why_not()}")
                 if astp.available():
-                    res = astp.solve(disp, scale_guess, centre_guess, progress, also_ladder=scale_from_memory)
+                    left = budget - (time.time() - t_start) if engine_ran or sky_tried else astp.TOTAL_LIMIT_S
+                    if left < 6:
+                        raise RuntimeError(f"no time left within {budget:.0f} s")
+                    res = astp.solve(disp, scale_guess, centre_guess, progress, limit_s=left,
+                                     also_ladder=scale_from_memory)
                     w, k = res["wcs"], 1
                     method = f"ASTAP on this computer ({res['database'].upper()} star database, {res['seconds']:.0f} s)"
             except StopRequested:
@@ -786,7 +799,10 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
             except Exception as exc:
                 quick_note = " ".join(str(exc).split())[:120]
                 progress(f"blind solve did not work ({quick_note})")
-        if w is None and centre_guess is not None and (scale_guess or not engine_ran):
+        if budget_s is not None and w is None:   # Session 44: a strict budget (a circle cut-out): no slow fall-backs
+            raise RuntimeError(f"no match on this computer within {budget:.0f} s")
+        if w is None and centre_guess is not None and (scale_guess or not engine_ran) and \
+                not (sky_tried and time.time() - t_start > budget):   # Session 44: no extra minutes after the budget
             # the known or remembered scale first; then (unknown scale, or a remembered one that does not fit
             # this image, e.g. another telescope with the same camera) a ladder of common scales
             ladder = [] if engine_ran else [(s, 0.3, LADDER_STEP_S) for s in SCALE_LADDER]
@@ -862,9 +878,14 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
     pa_up = centre.position_angle(up).deg % 360          # direction of the image's "up", east of north
     cor = to_world([0, W_ - 1], [0, H - 1])
     radius = max(SkyCoord(cor[0] * u.deg, cor[1] * u.deg).separation(centre).deg)
-    progress("checking the solution against Gaia DR3 (at most 45 s)...")
-    check = _limited(lambda: gaia_check(disp, to_world, centre, radius, scale, gaia), 45,
-                     dict(n=0, note="skipped: Gaia DR3 did not answer within 45 s"))
+    if method.startswith(("astrometry.net engine", "ASTAP", "saved solution", "position from")):
+        # Session 44: these matches are already verified against a star catalogue (the engine and ASTAP accept a
+        # match only when many stars agree); the extra Gaia check could add up to 45 s to every solve
+        check = dict(n=0, note="not needed: the match was verified by the solver itself")
+    else:
+        progress("checking the solution against Gaia DR3 (at most 45 s)...")
+        check = _limited(lambda: gaia_check(disp, to_world, centre, radius, scale, gaia), 45,
+                         dict(n=0, note="skipped: Gaia DR3 did not answer within 45 s"))
     if scales_file and ((check.get("median") is not None and check["median"] <= check["limit"])
                         or method.startswith("astrometry.net engine")):
         remember_scale(scales_file, grey.shape, scale / f)   # next image from this camera solves quickly
@@ -918,7 +939,7 @@ def save_solution(sol, folder):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     stem = Path(sol["path"]).stem
-    if sol["method"] in ("astrometry.net", "quick solve (Gaia DR3)"):   # solved here: keep it
+    if sol["method"] not in ("solution already in the file", "saved solution"):   # solved here: keep it (Session 44: all solvers)
         hdr = sol["wcs"].to_header(relax=True)
         hdr["ALETHF"] = (sol["factor"], "solution is for the copy reduced by this factor")
         fits.PrimaryHDU(header=hdr).writeto(folder / f"{stem}_solved.fits", overwrite=True)
@@ -996,7 +1017,7 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    if (window.google && google.colab && google.colab.kernel) return google.colab.kernel.invokeFunction(name, args, {{}});
    if (window.aletheiaBridge) return window.aletheiaBridge(name, args);
    throw new Error("not connected to Aletheia"); }};
- const g = {cfg}, $ = (k) => document.getElementById(k + "{uid}");
+ const g = {cfg}, $ = (k) => document.getElementById(k + "{uid}") || {{style: {{}}, value: "", textContent: "", classList: {{add() {{}}, remove() {{}}, toggle() {{}}}}}};   // Session 44: a replaced viewer no longer throws
  const cv = $("M"), cx = cv.getContext("2d"), lp = $("L"), lx = lp.getContext("2d");
  const img = new Image();
  let s = 1, ox = 0, oy = 0, mouse = null, down = null, pins = [];

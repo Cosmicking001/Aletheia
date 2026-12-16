@@ -266,7 +266,7 @@ def _drive_has(path):
         return False
 
 
-def ensure(stage, ra_deg, dec_deg, folders, progress=print, label="", fetch=None):
+def ensure(stage, ra_deg, dec_deg, folders, progress=print, label="", fetch=None, offline=False):
     """Makes sure the stage's files are on the fast local disk; returns their paths.
     folders: (local folder, Drive folder or None). A file found in Drive is copied to the local disk
     (seconds); a new download is also copied to Drive so it is never downloaded again.
@@ -286,6 +286,8 @@ def ensure(stage, ra_deg, dec_deg, folders, progress=print, label="", fetch=None
         dest = local / name
         if dest.exists() and not looks_whole(dest):
             dest.unlink()       # cut short earlier: fetch it again
+        if not dest.exists() and offline:
+            continue        # Session 44: only the files already on this computer; never a download during a solve
         if not dest.exists():
             got = False
             if drive is not None and _drive_has(drive / name):
@@ -440,7 +442,7 @@ PASSES = ((60, 15), (200, 25))       # (stars, seconds per engine run); Session 
 
 
 def solve(xy, shape, ra_deg, dec_deg, folders, progress=print, field_arcmin=None, hint_radius_deg=None,
-          fetch=None, limit_total_s=420):
+          fetch=None, limit_total_s=420, offline=False):
     """Tries the stages one by one until the image solves. Returns dict(wcs, logodds, matched, stage) or
     raises RuntimeError saying what was tried (with .engine_ran True when the engine really searched)."""
     if len(xy) < 8:
@@ -458,13 +460,18 @@ def solve(xy, shape, ra_deg, dec_deg, folders, progress=print, field_arcmin=None
                 if p > 1:
                     continue
                 try:
-                    ready[stage[0]] = ensure(stage, ra_deg, dec_deg, folders, progress, label, fetch)
+                    ready[stage[0]] = ensure(stage, ra_deg, dec_deg, folders, progress, label, fetch, offline)
+                    if not ready[stage[0]]:
+                        tried.append(stage[0] + " (no index files here)")
+                        continue
                 except Exception as exc:
                     last_err = f"download failed: {' '.join(str(exc).split())[:80]}"
                     progress(label + last_err)
                     tried.append(stage[0] + " (download failed)")
                     continue
             paths = ready[stage[0]]
+            if not paths:
+                continue
             progress(label + f"matching the {min(nstars, len(xy))} brightest stars against {len(paths)} index "
                              f"files (at most {lim} s)...")
             rad = hint_radius_deg if hint_radius_deg else (5.0 if stage[0] == "wide fields" else 2.0)
@@ -472,7 +479,10 @@ def solve(xy, shape, ra_deg, dec_deg, folders, progress=print, field_arcmin=None
             lo = 0.6 * stage[2] * 60.0 / longest
             hi = min(MAX_SCALE, 1.6 * stage[3] * 60.0 / longest)
             try:
-                res = run_engine(xy, paths, ra_deg, dec_deg, rad, (lo, hi), lim, nstars)
+                left = limit_total_s - (time.time() - t0)
+                if left < 3:
+                    break
+                res = run_engine(xy, paths, ra_deg, dec_deg, rad, (lo, hi), min(lim, left), nstars)
                 ran = True
             except TimeoutError as exc:
                 ran, last_err = True, str(exc)
@@ -673,7 +683,7 @@ def solve_sky(xy, shape, folder, progress=print, width_arcmin=None, limit_total_
                             _sky_remember(memory_file, key, g[0], width)
                             return dict(wcs=w, logodds=lo_, matched=nm, stage=f"whole sky, {g[0]}",
                                         seconds=round(time.time() - t0, 1))
-                    elif time.time() - h["t"] > run_s:
+                    elif time.time() - h["t"] > run_s or time.time() - t0 > limit_total_s:   # Session 44: hard end
                         running.remove((bi, h))
                         _kill_engine(h)
                         h["td"].cleanup()

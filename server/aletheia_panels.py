@@ -165,7 +165,7 @@ def fetch_panel(coord, fov, registry, pixels=400, fetcher=None):
                     item.update(data=rgb[::-1].copy(), coverage=cov)
                 item["status"] = "ok" if item["coverage"] >= MIN_VALID else "no coverage"
             except Exception as exc:
-                item["status"] = "no coverage" if "500" in str(exc) or "404" in str(exc) else \
+                item["status"] = "no coverage" if "404" in str(exc) else \
                     "error: " + " ".join(str(exc).split())[:60]
         panel[s["key"]] = item
     return panel

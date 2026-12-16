@@ -473,7 +473,8 @@ def _chrome_class():
             }, true);
           }
           model.on("msg:custom", (m) => { if (m && m.win) setWin(m.win); if (m && m.pane) setPane(m.pane);
-            if (m && m.view) { const r = root(); if (r) r.dataset.view = m.view; } });
+            if (m && m.view) { const r = root(); if (r) r.dataset.view = m.view; }
+            if (m && "busy" in m) { const r = root(); if (r) r.dataset.busy = m.busy || ""; } });
           model.on("msg:custom", (m) => { if (m && m.night) toggleNight(); });
           if (!window.__aletheiaKeys) {
             window.__aletheiaKeys = true;

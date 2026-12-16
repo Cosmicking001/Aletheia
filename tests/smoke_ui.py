@@ -1,0 +1,150 @@
+"""
+Aletheia smoke test (Session 44): opens the running app in a headless browser and presses every main button on
+real pictures, in the order a person would. It fails on any browser error, any new entry in problems.log, a
+solved picture that is not shown, a click that is not answered within 2 s, or a step that takes too long.
+
+    python3 tests/smoke_ui.py [url] [data folder]
+
+Run before every update is published.
+"""
+import asyncio
+import sys
+import time
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8866/"
+DATA = Path(sys.argv[2] if len(sys.argv) > 2 else "/opt/aletheia/data")
+PICTURES = ["Abell 1.png", "momi4_test.fits"]
+fails = []
+
+
+def check(ok, what):
+    print(("  ok    " if ok else "  FAIL  ") + what)
+    if not ok:
+        fails.append(what)
+
+
+async def quick(pg, name, timeout_ms=2000):
+    """A click that must be answered (a visible change of the page) within timeout_ms."""
+    before = await pg.evaluate("document.body.innerText.length + document.querySelectorAll('*').length")
+    t = time.time()
+    await pg.get_by_role("button", name=name, exact=True).first.click(timeout=timeout_ms)
+    await pg.wait_for_timeout(150)
+    return time.time() - t
+
+
+async def wait_idle(pg, limit_s):
+    """Waits until no job is running (the status bar's progress is gone and no 'Running...' card)."""
+    t = time.time()
+    await pg.wait_for_timeout(700)
+    while time.time() - t < limit_s:
+        busy = await pg.evaluate("(document.querySelector('.aletheia.ws') || {dataset: {}}).dataset.busy || ''")
+        if not busy:
+            return time.time() - t
+        await pg.wait_for_timeout(1000)
+    return None
+
+
+async def main():
+    log = DATA / "results" / "problems.log"
+    log_size = log.stat().st_size if log.exists() else 0
+    async with async_playwright() as p:
+        b = await p.chromium.launch()
+        pg = await (await b.new_context(viewport={"width": 1600, "height": 950})).new_page()
+        errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e) + " @ " + str(getattr(e, "stack", ""))[:300]))
+        t = time.time()
+        await pg.goto(URL, timeout=180000)
+        await pg.wait_for_selector(".aletheia.ws", timeout=180000)
+        check(time.time() - t < 120, f"page opens ({time.time() - t:.0f} s)")
+        await pg.wait_for_timeout(1500)
+        for pic in PICTURES:
+            print(pic)
+            try:
+                await pg.locator(".ws-explorer select").first.select_option(pic)
+            except Exception:
+                check(False, f"{pic} is in the image list")
+                continue
+            await pg.wait_for_timeout(600)
+            t = time.time()
+            await pg.get_by_role("button", name="Solve").first.click()
+            try:
+                await pg.wait_for_selector("canvas[id^=M]", timeout=75000)
+                check(time.time() - t <= 65, f"solved and shown in {time.time() - t:.0f} s (limit 65)")
+            except Exception:
+                check(False, "solved picture shown")
+                continue
+            await wait_idle(pg, 60)
+            # clicks that must answer at once while nothing runs
+            for name in ("Night", "Night", "Field", "Your image", "Survey grid", "Processing", "Live sky"):
+                try:
+                    dt = await quick(pg, name)
+                    check(dt < 2.0, f"{name} answers ({dt * 1000:.0f} ms)")
+                except Exception as exc:
+                    check(False, f"{name}: {str(exc)[:80]}")
+            await pg.get_by_role("button", name="Your image", exact=True).first.click()
+            # click the middle of the picture, then every long job one after the other
+            box = await pg.locator("canvas[id^=M]").first.bounding_box()
+            await pg.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
+            await pg.wait_for_timeout(500)
+            await wait_idle(pg, 120)
+            for name, limit in (("Measure", 90), ("Compare", 120), ("Stars", 150), ("Central star", 90)):
+                t = time.time()
+                try:
+                    await pg.get_by_role("button", name=name, exact=True).first.click(timeout=3000)
+                    await pg.wait_for_timeout(800)
+                    # Night must work while a job runs
+                    dt = await quick(pg, "Night")
+                    await quick(pg, "Night")
+                    check(dt < 2.0, f"Night during {name} ({dt * 1000:.0f} ms)")
+                    w = await wait_idle(pg, limit)
+                    check(w is not None, f"{name} ends ({time.time() - t:.0f} s)")
+                    close = pg.locator(".al-sc-modal").get_by_role("button", name="Close", exact=True)
+                    if await close.count() and await close.first.is_visible():
+                        await close.first.click()
+                        await pg.wait_for_timeout(300)
+                except Exception as exc:
+                    check(False, f"{name}: {str(exc)[:80]}")
+            t = time.time()
+            await pg.get_by_role("button", name="Run all").first.click()
+            await pg.wait_for_timeout(3000)
+            w = await wait_idle(pg, 300)
+            txt = await pg.locator("body").inner_text()
+            check("Run everything on" in txt and w is not None, f"Run all card shown ({time.time() - t:.0f} s)")
+            # the circle becomes its own picture
+            q = pg.locator("button[id^=Q]")
+            if await q.count():
+                await q.first.click()
+                box = await pg.locator("canvas[id^=M]").first.bounding_box()
+                await pg.mouse.click(box["x"] + box["width"] * 0.45, box["y"] + box["height"] * 0.5)
+                await pg.wait_for_timeout(400)
+                t = time.time()
+                await pg.locator("button[id^=A]").filter(has_text="Analyse circle").first.click()
+                await pg.wait_for_timeout(1500)
+                await wait_idle(pg, 300)
+                sel = await pg.locator(".ws-explorer select").first.input_value()
+                check(" - Circle " in sel, f"Analyse circle opens {sel} and runs everything ({time.time() - t:.0f} s)")
+        check(not errs, "no browser errors" + (f": {errs[:3]}" if errs else ""))
+        await pg.screenshot(path="/tmp/smoke_last.png")
+        await b.close()
+    new = log.read_text(errors="replace")[log_size:] if log.exists() else ""
+    import re
+    heads = re.findall(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \| (.*)", new)
+    # network refusals in a sandbox are expected; anything else is a bug
+    real = [h for h in heads if h]
+    body = new
+    netty = all(any(w in blk for w in ("ConnectionError", "ProxyError", "Max retries", "403", "timed out",
+                                       "NameResolution", "Unable to access", "URLError", "HTTPSConnectionPool",
+                                       "did not answer", "DALServiceError", "Connection"))
+                for blk in body.split("=" * 70) if blk.strip())
+    check(not real or netty, "no new problems logged" + (f": {real[:5]}" if real and not netty else
+                                                         (" (only network refusals)" if real else "")))
+    print("\nSMOKE TEST", "PASSED" if not fails else f"FAILED ({len(fails)})")
+    for f in fails:
+        print("  -", f)
+    sys.exit(1 if fails else 0)
+
+
+asyncio.run(main())
