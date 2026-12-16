@@ -1302,15 +1302,23 @@ class AletheiaApp:
         self.more_btn.on_click(self._safe(lambda _b: self._toggle_options()))
         self.health_btn.on_click(self._safe(lambda _b: self._background(self._health, self.health_btn, "Checking...")))
         self.mine_refresh.on_click(self._safe(lambda _b: self._mine_list()))
-        self.mine_solve.on_click(self._safe(lambda _b: self._mine_run()))
+        # Session 43: the long jobs run in a worker thread, so every other click (views, tabs, Stop, Night,
+        # Blink) is answered at once while they work
+        self.mine_solve.on_click(self._threaded(self._mine_run, "Plate solve"))
         self.mine_stop.on_click(lambda _b: self._request_stop())
-        self.mine_measure_btn.on_click(self._safe(lambda _b: self._mine_measure()))
-        self.mine_cmp_btn.on_click(self._safe(lambda _b: self._mine_compare()))
-        self.mine_neb_btn.on_click(self._safe(lambda _b: self._mine_starless()))
-        self.mine_all_btn.on_click(self._safe(lambda _b: self._full_run()))
-        self.callbacks = {"aletheia.pick": self._logged(self._mine_picked, "your image: click"),
+        self.mine_measure_btn.on_click(self._threaded(self._mine_measure, "Measure"))
+        self.mine_cmp_btn.on_click(self._threaded(self._mine_compare, "Compare"))
+        self.mine_neb_btn.on_click(self._threaded(self._mine_starless, "Stars and emission"))
+        self.mine_all_btn.on_click(self._threaded(self._full_run, "Run everything"))
+        def in_thread(fn, name):   # Session 43: a click on the image starts its analysis without blocking the page
+            import threading
+
+            def go(*a, **k):
+                threading.Thread(target=lambda: fn(*a, **k), daemon=True, name=f"aletheia-{name}").start()
+            return go
+        self.callbacks = {"aletheia.pick": in_thread(self._logged(self._mine_picked, "your image: click"), "pick"),
                           "aletheia.chunk": self._logged(self._mine_chunk, "your image: upload"),
-                          "aletheia.circle": self._logged(self._mine_circle, "your image: circle")}
+                          "aletheia.circle": in_thread(self._logged(self._mine_circle, "your image: circle"), "circle")}
         try:   # a click on your solved image sends its position back here (Colab; the web edition uses a bridge)
             from google.colab import output as _colab_output
             _colab_output.register_callback("aletheia.pick", self._logged(self._mine_picked, "your image: click"))
@@ -1714,6 +1722,22 @@ class AletheiaApp:
         else:
             self.active = None
 
+    def _threaded(self, fn, name):
+        """A click handler that runs fn in a worker thread (one at a time). A second long job while one is
+        running gets a clear message at once instead of waiting silently."""
+        import threading
+
+        def handler(_b=None):
+            if getattr(self, "_worker", None) is not None and self._worker.is_alive():
+                cur = getattr(self, "_worker_name", "another job")
+                self.mine_status.value = (f"&nbsp;{name} will be ready when {cur} finishes (or press Stop). "
+                                          "Views, Blink, Night and the tabs work meanwhile.")
+                return
+            self._worker_name = name
+            self._worker = threading.Thread(target=self._safe(lambda: fn()), daemon=True, name=f"aletheia-{name}")
+            self._worker.start()
+        return handler
+
     def _background(self, job, button, busy_label):
         """Run a slow job while the cell is active (Colab only shows updates made this way).
         The button is greyed out at the moment of the click, so repeated clicks cannot pile up."""
@@ -1724,11 +1748,15 @@ class AletheiaApp:
             self._job_running = True
         label = button.description
         button.disabled, button.description = True, busy_label
-        try:
-            self._safe(job)()
-        finally:
-            button.disabled, button.description = False, label
-            self._job_running = False
+
+        def work():   # Session 43: in a worker thread, so the page keeps answering meanwhile
+            try:
+                self._safe(job)()
+            finally:
+                button.disabled, button.description = False, label
+                self._job_running = False
+        import threading
+        threading.Thread(target=work, daemon=True, name=f"aletheia-{label}").start()
         return True
 
     # ----------------------------------------------------------------- Session 32: central-star window
@@ -2195,7 +2223,7 @@ class AletheiaApp:
             self._poll_ctx = None
             up.TICK = ix.TICK = self._tick
             self.mine_stop.description = "Solving 0 s"
-            self.mine_stop.disabled = True
+            self.mine_stop.disabled = False      # Session 43: jobs run in a worker thread, so Stop works
             self.mine_stop.layout.display = "inline-flex"
             self._solve_log(f"start: {self.mine_files.value}")
         else:

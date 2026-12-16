@@ -465,6 +465,7 @@ def _chrome_class():
             window.__aletheiaSwitch = true;
             document.addEventListener("click", (e) => {
               const t = e.target.closest ? e.target.closest("button") : null; if (!t) return;
+              if (t.classList.contains("ws-night-btn")) { toggleNight(); return; }
               for (const v of ["live", "grid", "inspect"]) if (t.classList.contains("ws-to-" + v)) { const r = root(); if (r) r.dataset.view = v; }
               if (t.classList.contains("ws-go-image")) setWin("image");
               else if (t.classList.contains("ws-go-field") || t.classList.contains("ws-to-field")) setWin("field");
@@ -593,7 +594,8 @@ def apply(ui, base, extra_panels=()):
     night.add_class("ic-night")
     night.add_class("ws-night-btn")
     night.add_class("ws-lbl")
-    night.on_click(lambda _b: chrome.send({"night": 1}))     # handled in the browser
+    # Session 43: Night is handled only in the browser (no round trip to Python), so it works at once even
+    # while a long job is running
     s1, s2, s3 = (W.HTML() for _ in range(3))
     for s in (s1, s2, s3):
         s.add_class("ws-sep")
