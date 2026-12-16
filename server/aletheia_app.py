@@ -10,6 +10,7 @@ AletheiaApp(base).show()
     (editable), survey checkboxes with info buttons, Show all, stretch, smoothing,
     star muting (experimental), faint-object hints, download of annotated cutouts.
 """
+import aletheia_threadout  # noqa: F401  (Session 43b: output areas work from worker threads)
 import math
 import shutil
 from pathlib import Path
@@ -1859,7 +1860,8 @@ class AletheiaApp:
         self.live_out.clear_output(wait=True)
         with self.live_out:
             if not layers:
-                print("Tick at least one survey under Choose surveys (right) (H-alpha minus r is in the Processing view).")
+                display(HTML("<div class='al-empty'>Tick at least one survey under Choose surveys (right) (H-alpha "
+                             "minus r is in the Processing view).</div>"))
                 return
             start = next((i for i, L in enumerate(layers) if L["key"] == start_key), 0)
             stars = (self.result.get("cspn") or {}).get("stars", [])[:5] if self.show_marks.value else []
