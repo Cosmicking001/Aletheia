@@ -131,8 +131,14 @@ async def main():
                 check(n_open == 1 and "Run everything on" in card and "Circle" in card,
                       f"Analyse circle opens its own window with its run ({time.time() - t:.0f} s)")
                 if n_open:
+                    insp = await pg.locator(".ws-insp").inner_text()
+                    check("Showing: Circle" in insp, "the circle's verdict is in the Verdict and evidence panel")
+                    first = await pg.locator(".ws-cw.open .ws-cw-left > *").first.inner_html()
+                    check("canvas" in first, "the circle picture is first in its window, where your picture was")
                     await pg.locator(".ws-cw.open .ws-cw-min").click()
                     await pg.wait_for_timeout(400)
+                    insp = await pg.locator(".ws-insp").inner_text()
+                    check("Showing: Circle" not in insp, "minimise brings back your picture's own details")
                     check(await pg.locator(".ws-cw.min").count() == 1 and
                           await pg.locator(".ws-win canvas[id^=M]").first.is_visible(),
                           "minimise shows the original picture again")

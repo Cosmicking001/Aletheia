@@ -3121,7 +3121,8 @@ class AletheiaApp:
         if layer is None:
             return
         outs = []
-        for data in got["outs"]:
+        card, viewer, cmp_, meas, neb = got["outs"]
+        for data in (viewer, card, cmp_, meas, neb):   # Session 44c: the picture first, where your picture was
             o = W.Output()
             o.outputs = data
             outs.append(o)
@@ -3132,19 +3133,25 @@ class AletheiaApp:
         close.add_class("ws-cw-close")
         head = W.HBox([title, mini, close])
         head.add_class("ws-cw-head")
-        left = W.VBox(outs)
-        left.add_class("ws-cw-left")
-        right = W.VBox([W.HTML("<div class='ws-cw-sub'>Verdict and evidence for this circle</div>"),
-                        W.HTML(got["summary"])])
-        right.add_class("ws-cw-right")
-        body = W.HBox([left, right])
+        # Session 44c: the window takes the place of your picture; its verdict and evidence go in the Verdict and
+        # evidence panel on the right while it is open (your picture's come back when it is minimised or closed)
+        body = W.VBox(outs)
         body.add_class("ws-cw-body")
+        body.add_class("ws-cw-left")
+        circle_summary = ("<div class='al-muted' style='padding:4px 0 8px'>Showing: <b>" + got["title"].split("&nbsp;")[0]
+                          + "</b> (minimise it for your picture's own details)</div>" + got["summary"])
         win = W.VBox([head, body])
         win.add_class("ws-cw")
-        win._cw_min = mini
+        win._cw_min, win._cw_summary = mini, circle_summary
 
         def set_open(w, on):
             b = getattr(w, "_cw_min", None)
+            mine = getattr(w, "_cw_summary", None)
+            if on and mine is not None and self.summary.value != mine:
+                w._cw_prev = self.summary.value
+                self.summary.value = mine
+            elif not on and mine is not None and self.summary.value == mine:
+                self.summary.value = getattr(w, "_cw_prev", "")
             if on:
                 w.add_class("open")
                 w.remove_class("min")
@@ -3166,7 +3173,10 @@ class AletheiaApp:
                     set_open(other, False)
                 set_open(win, True)
         mini.on_click(toggle)
-        close.on_click(lambda _b: setattr(layer, "children", tuple(c for c in layer.children if c is not win)))
+        def do_close(_b):
+            set_open(win, False)
+            layer.children = tuple(c for c in layer.children if c is not win)
+        close.on_click(do_close)
         for other in layer.children:
             set_open(other, False)
         set_open(win, True)
