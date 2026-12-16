@@ -293,6 +293,21 @@ def engine_stars(d, nmax=200):
     import shutil
     import subprocess
     import tempfile
+    # Session 44b: SEP first. It finds the same stars in 0.1 s; image2xy took 5 to 10 s per picture on the PC
+    # (twice per solve), and the tuned SEP list (42c) solved Abell 1, abell.png and G304.4-3.1 in tests.
+    try:
+        import sep
+        a = np.ascontiguousarray(np.nan_to_num(np.asarray(d, dtype=np.float32), nan=float(np.nanmedian(d))))
+        bk = sep.Background(a, bw=16, bh=16)
+        o = sep.extract(a - bk, 5.0, err=bk.globalrms, minarea=3, deblend_cont=0.005)
+        o = o[o["flag"] == 0]
+        ell = o["a"] / np.maximum(o["b"], 1e-3)
+        o = o[(ell < 1.5) & (o["npix"] < 200)]
+        o = o[np.argsort(-o["flux"])][:nmax]
+        if len(o) >= 30:
+            return np.column_stack([np.asarray(o["x"], float), np.asarray(o["y"], float)])
+    except Exception:
+        pass
     exe = shutil.which("image2xy")
     if exe:
         try:
@@ -714,12 +729,37 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
         w = job = None
         quick_note = ""
         engine_ran = False
-        if centre_guess is not None and index_dirs is not None:
+        xy_once = {}
+
+        def stars():   # Session 44b: found once per solve (was found again for every method)
+            if "xy" not in xy_once:
+                xy_once["xy"] = engine_stars(disp, nmax=200)
+            return xy_once["xy"]
+        quick_sky = None
+        if index_dirs is not None and index_dirs[1] is None:
+            # Session 44b: the whole-sky library first, but only the picture size solved last time and the wide
+            # fields: about 1 s when it matches (Abell 1: 1 s), a few seconds lost when it does not
+            try:
+                import aletheia_index as ix
+                if ix.sky_ready(index_dirs[0]):
+                    width_q = (max(disp.shape) * scale_guess / 60.0) if (scale_guess and not scale_from_memory) else None
+                    res = ix.solve_sky(stars(), disp.shape, index_dirs[0], progress, width_arcmin=width_q,
+                                       limit_total_s=min(15.0, 0.25 * budget), quick=True,
+                                       memory_file=(Path(scales_file).with_name("sky_solves.json")
+                                                    if scales_file else None))
+                    w, k = res["wcs"], 1
+                    method = (f"astrometry.net engine on this computer, whole sky ({res['stage']}, "
+                              f"{res['matched']} stars matched, {res['seconds']:.0f} s)")
+            except StopRequested:
+                raise
+            except Exception as exc:
+                quick_sky = getattr(exc, "tried_groups", None)
+        if w is None and centre_guess is not None and index_dirs is not None:
             # Session 23e: the real astrometry.net engine, here, with index files kept in your Drive. It needs
             # no pixel scale and no Gaia download, and takes seconds once the index files are in place.
             try:
                 import aletheia_index as ix
-                xy = engine_stars(disp, nmax=200)
+                xy = stars()
                 field = max(disp.shape) * scale_guess / 60.0 if scale_guess else None
                 # Session 44: with the whole-sky library on this computer nothing is downloaded during a solve
                 # (a missing file used to start a web download that could hold the solve for a minute or more)
@@ -742,7 +782,7 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
                 if ix.sky_ready(index_dirs[0]):
                     sky_tried = True
                     width_am = (max(disp.shape) * scale_guess / 60.0) if scale_guess else None
-                    res = ix.solve_sky(engine_stars(disp, nmax=200), disp.shape, index_dirs[0], progress,
+                    res = ix.solve_sky(stars(), disp.shape, index_dirs[0], progress, skip=quick_sky,
                                        width_arcmin=width_am if not scale_from_memory else None,
                                        limit_total_s=max(10.0, budget - (time.time() - t_start) - 8),
                                        memory_file=(Path(scales_file).with_name("sky_solves.json")
@@ -793,7 +833,7 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
             # Session 24: a blind solve on the whole sky (wide fields only)
             try:
                 import aletheia_index as ix
-                res = ix.solve_blind(engine_stars(disp, nmax=200), disp.shape, index_dirs, progress, fetch=index_fetch)
+                res = ix.solve_blind(stars(), disp.shape, index_dirs, progress, fetch=index_fetch)
                 w, k = res["wcs"], 1
                 method = f"astrometry.net engine on this computer, blind ({res['matched']} stars matched)"
             except Exception as exc:

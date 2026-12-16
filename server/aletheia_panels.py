@@ -123,7 +123,25 @@ def grid_wcs(coord, fov_arcmin, pixels):
     return w
 
 
+def _fake_fetch(hips_id, coord, fov, pixels, fmt):
+    """Tests only (ALETHEIA_FAKE_SURVEYS=1): a survey-like picture of noise and stars, no network."""
+    from astropy.io import fits
+    rng = np.random.default_rng(abs(hash((hips_id, round(coord.ra.deg, 3)))) % 2 ** 32)
+    a = rng.normal(100, 5, (pixels, pixels))
+    for _ in range(60):
+        x, y, f = rng.uniform(0, pixels, 3)
+        yy, xx = np.mgrid[0:pixels, 0:pixels]
+        a += 300 * f / pixels * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / 4.0)
+    if fmt == "fits":
+        return fits.HDUList([fits.PrimaryHDU(a.astype(np.float32))])
+    g = np.clip((a - 90) * 2, 0, 255).astype(np.uint8)
+    return np.dstack([g, g, g])
+
+
 def _fetch(hips_id, coord, fov, pixels, fmt):
+    import os
+    if os.environ.get("ALETHEIA_FAKE_SURVEYS"):
+        return _fake_fetch(hips_id, coord, fov, pixels, fmt)
     from astroquery.hips2fits import hips2fits
     return hips2fits.query(hips=hips_id, width=pixels, height=pixels, projection="TAN",
                            ra=Longitude(coord.ra), dec=Latitude(coord.dec),

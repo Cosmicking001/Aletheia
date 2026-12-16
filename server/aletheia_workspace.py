@@ -162,7 +162,27 @@ CSS = r"""<style>
 .aletheia.ws .ws-explorer select, .aletheia.ws .ws-explorer input[type=text] { width:100% !important; }
 .aletheia.ws .ws-explorer .widget-checkbox { width:100% !important; height:auto; }
 .aletheia.ws .ws-explorer .widget-checkbox label { font-size:13px; white-space:normal; line-height:1.4; }
-.aletheia.ws .ws-center { flex:1 1 auto; min-width:0; min-height:0; padding:10px 10px 0; }
+.aletheia.ws .ws-center { flex:1 1 auto; min-width:0; min-height:0; padding:10px 10px 0; position:relative; }
+/* Session 44b: circle windows over the picture */
+.aletheia.ws .ws-circles { position:absolute; left:10px; right:10px; top:10px; bottom:0; pointer-events:none;
+  display:flex; flex-direction:column; justify-content:flex-end; align-items:flex-start; gap:4px; z-index:40; }
+.aletheia.ws .ws-cw { pointer-events:auto; background:var(--pane); border:1px solid var(--line2);
+  box-shadow:0 14px 40px rgba(0,0,0,.55); }
+.aletheia.ws .ws-cw.open { position:absolute; inset:0; }
+.aletheia.ws .ws-cw.min { position:relative; width:auto; max-width:70%; margin:0 0 8px 8px; }
+.aletheia.ws .ws-cw.min .ws-cw-body { display:none !important; }
+.aletheia.ws .ws-cw-head { height:32px; flex:none; align-items:center; gap:4px; padding:0 4px 0 12px;
+  background:linear-gradient(#34373C,#2A2D31); border-bottom:1px solid var(--line2); }
+.aletheia.ws.night .ws-cw-head { background:var(--raise); }
+.aletheia.ws .ws-cw-title { font-size:13px; color:var(--ink2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.aletheia.ws .ws-cw-head .widget-html { flex:1 1 auto; min-width:0; overflow:hidden; }
+.aletheia.ws .ws-cw-head button { width:30px !important; min-width:30px; height:24px !important; padding:0 !important;
+  font-size:15px !important; justify-content:center; }
+.aletheia.ws .ws-cw-head button.ws-cw-min.wide { width:auto !important; padding:0 10px !important; font-size:12px !important; }
+.aletheia.ws .ws-cw-body { flex:1 1 auto; min-height:0; align-items:stretch; }
+.aletheia.ws .ws-cw-left { flex:1 1 auto; min-width:0; overflow:auto; padding:10px; background:var(--img); }
+.aletheia.ws .ws-cw-right { width:340px; flex:none; overflow:auto; padding:8px 14px; border-left:1px solid var(--line); }
+.aletheia.ws .ws-cw-sub { font-size:13px; font-weight:600; color:var(--ink2); padding:6px 0 8px; }
 .aletheia.ws .ws-win { flex:1 1 auto; min-height:0; border:1px solid var(--line2); background:var(--img);
   box-shadow:0 6px 18px rgba(0,0,0,.35); }
 .aletheia.ws .ws-wt { height:32px; flex:none; align-items:center; gap:4px; padding:0 6px 0 0;
@@ -619,7 +639,7 @@ def apply(ui, base, extra_panels=()):
     except Exception:
         cut_zone = []
     options = W.VBox([_h("Searching", "options"), ui.mine_auto, *cut_zone,
-                      _h("Compare and emission", "compare"), ui.mine_cmp_mode, ui.mine_neb_mode,
+                      _h("Compare and emission", "compare"), ui.mine_cmp_mode, ui.mine_cmp_up, ui.mine_neb_mode,
                       _h("Results", "table"), ui.show_marks,
                       _h("AstroBin", "surveys"), _astrobin_box(ui, base),
                       _h("Star-first search", "stars"), _starfirst_box(ui, base),
@@ -664,7 +684,12 @@ def apply(ui, base, extra_panels=()):
     ui.hires_btn.button_style = ""
     ui.mine_files.description = ""
     ui.mine_files.layout.width = "100%"
-    img_body = W.VBox([ui.mine_all_out, ui.mine_meas_out, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out])
+    # Session 44b: the Blink settings beside Blink itself (shown once a comparison is on screen)
+    cmp_bar = W.HBox([W.HTML("<span class='ws-note'>Blink</span>"), ui.mine_cmp_mode, ui.mine_cmp_up],
+                     layout=lay(gap="8px", align_items="center", display="none"))
+    cmp_bar.add_class("ws-cmpbar")
+    ui._ws_cmp_bar = cmp_bar
+    img_body = W.VBox([ui.mine_all_out, ui.mine_meas_out, cmp_bar, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out])
     img_body.add_class("ws-body")
     field_body = W.VBox([ui.table, ui.info, ui.live, ui.grid, ui.inspect])
     field_body.add_class("ws-body")
@@ -673,7 +698,11 @@ def apply(ui, base, extra_panels=()):
     ui._ws_idtab = idtab
     win = W.HBox([idtab, W.VBox([wt, img_body, field_body], layout=lay(flex="1 1 auto", min_width="0"))])
     win.add_class("ws-win")
-    center = W.VBox([win])
+    # Session 44b: circles analysed on their own open in windows over the picture (minimise, close)
+    circles = W.VBox([])
+    circles.add_class("ws-circles")
+    ui._circle_layer = circles
+    center = W.VBox([win, circles])
     center.add_class("ws-center")
 
     img_body.add_class("img")

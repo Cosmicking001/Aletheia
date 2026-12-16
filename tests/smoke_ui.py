@@ -125,7 +125,42 @@ async def main():
                 await pg.wait_for_timeout(1500)
                 await wait_idle(pg, 300)
                 sel = await pg.locator(".ws-explorer select").first.input_value()
-                check(" - Circle " in sel, f"Analyse circle opens {sel} and runs everything ({time.time() - t:.0f} s)")
+                check(sel == pic, f"the original stays selected underneath ({sel})")
+                n_open = await pg.locator(".ws-cw.open").count()
+                card = await pg.locator(".ws-cw.open").inner_text() if n_open else ""
+                check(n_open == 1 and "Run everything on" in card and "Circle" in card,
+                      f"Analyse circle opens its own window with its run ({time.time() - t:.0f} s)")
+                if n_open:
+                    await pg.locator(".ws-cw.open .ws-cw-min").click()
+                    await pg.wait_for_timeout(400)
+                    check(await pg.locator(".ws-cw.min").count() == 1 and
+                          await pg.locator(".ws-win canvas[id^=M]").first.is_visible(),
+                          "minimise shows the original picture again")
+                    await pg.locator(".ws-cw.min .ws-cw-min").click()
+                    await pg.wait_for_timeout(400)
+                    check(await pg.locator(".ws-cw.open").count() == 1, "the circle window opens again")
+                    await pg.locator(".ws-cw.open .ws-cw-close").click()
+                    await pg.wait_for_timeout(400)
+                    check(await pg.locator(".ws-cw").count() == 0, "close removes the circle window")
+            # Blink, enlarged x2 (nebula-safe)
+            try:
+                await pg.get_by_role("button", name="Compare", exact=True).first.click(timeout=3000)
+                await wait_idle(pg, 120)
+                bar = pg.locator(".ws-cmpbar select").nth(1)
+                if await bar.count() and await bar.is_visible():
+                    t = time.time()
+                    await bar.select_option(index=1)
+                    await pg.wait_for_timeout(1000)
+                    await wait_idle(pg, 120)
+                    big = await pg.evaluate("[...document.querySelectorAll('img[id^=t]')].map(i => i.naturalWidth)")
+                    check(any(w >= 700 for w in big), f"Blink upscale x2 shows a larger picture ({big[:3]}, "
+                                                      f"{time.time() - t:.0f} s)")
+                    await bar.select_option(index=0)
+                    await wait_idle(pg, 60)
+                else:
+                    check(False, "the Blink settings bar is shown after Compare")
+            except Exception as exc:
+                check(False, f"Blink upscale: {str(exc)[:80]}")
         check(not errs, "no browser errors" + (f": {errs[:3]}" if errs else ""))
         await pg.screenshot(path="/tmp/smoke_last.png")
         await b.close()

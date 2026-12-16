@@ -1087,6 +1087,11 @@ class AletheiaApp:
                                      tooltip="Blink, fade and difference your image against the survey images")
         self.mine_cmp_out = W.Output()
         # Session 29c: compare your whole image (default) or only the analysed spot / your circle
+        self.mine_cmp_up = W.Dropdown(options=[("Blink upscale: off", 1), ("Blink upscale x2 (nebula-safe)", 2),
+                                               ("Blink upscale x3 (nebula-safe)", 3), ("Blink upscale x4 (nebula-safe)", 4)],
+                                      value=1, layout=lay(width="230px"),
+                                      tooltip="Enlarges Blink from your full-resolution pixels with clamped cubic "
+                                              "interpolation: smoother, but no new detail, no sharpening, no AI")
         self.mine_cmp_mode = W.Dropdown(options=[("Compare: whole image", "field"), ("Compare: around the target", "target"),
                                                  ("Compare: the circle I drew", "area")],
                                         value="field", layout=lay(width="230px"))
@@ -1316,6 +1321,9 @@ class AletheiaApp:
         self.mine_cmp_btn.on_click(self._threaded(self._mine_compare, "Compare"))
         self.mine_neb_btn.on_click(self._threaded(self._mine_starless, "Stars and emission"))
         self.mine_all_btn.on_click(self._threaded(self._full_run, "Run everything"))
+        # Session 44b: changing the Blink upscale redraws Blink at once when one is on screen
+        self.mine_cmp_up.observe(lambda ch: self._threaded(self._mine_compare, "Compare")()
+                                 if getattr(self, "mine_cmp_n", 0) else None, names="value")
         def in_thread(fn, name):   # Session 43: a click on the image starts its analysis without blocking the page
             import threading
 
@@ -2507,6 +2515,7 @@ class AletheiaApp:
             centre = sol["centre"]
             fov = float(min(self.FIELD_MAX_DEG * 60.0, 1.04 * max(sol["width_arcmin"], sol["height_arcmin"])))
         npx = self.FIELD_PIXELS if fov <= 60 else 900
+        self._cmp_centre = centre
         ok = [k for k, p in self.panel.items() if p.get("status") == "ok"]
         keys = [k for k in cm.DIFF_ORDER if k in ok] + [k for k in ok if k not in cm.DIFF_ORDER]
         keys = tuple(keys[:self.FIELD_MAX_SURVEYS])
@@ -2572,6 +2581,16 @@ class AletheiaApp:
         except ValueError as exc:
             self.mine_status.value = f"<span style='color:#E8A33D'>&nbsp;Could not compare: {exc}</span>"
             return
+        if int(self.mine_cmp_up.value or 1) > 1:   # Session 44b: nebula-safe enlargement
+            try:
+                if view.get("whole"):
+                    cen = self._cmp_centre
+                else:
+                    cen = self.result["coord"]
+                self.mine_status.value = f"&nbsp;Enlarging Blink x{int(self.mine_cmp_up.value)} (nebula-safe)..."
+                view = cm.enlarge_view(view, self.mine_sol, cen, int(self.mine_cmp_up.value))
+            except Exception as exc:
+                hl.log_problem("compare: upscale", exc)
         m = self._measure_here(self.result)
         size = (m["major10"] / 60.0) if m else (float(self.result["size"]) if self.result.get("size") else None)
         self.mine_cmp_out.clear_output()
@@ -2579,6 +2598,9 @@ class AletheiaApp:
             from IPython.display import HTML, display
             display(HTML(cm.html(view, abs(hash(time.time())) % 10 ** 8, size)))
         self.mine_cmp_n = len(view["surveys"])      # Session 28: for the progress strip
+        bar = getattr(self, "_ws_cmp_bar", None)
+        if bar is not None:
+            bar.layout.display = "flex"
         late = view.get("late") or []
         seen = [lab for lab, c, v in view["rows"] if v == "clearly visible" and lab != "Your image"]
         self.mine_status.value = ("&nbsp;Compared with " + str(len(view["surveys"])) + " survey images. "
@@ -3028,6 +3050,134 @@ class AletheiaApp:
         import aletheia_circle as circ
         parent = self.mine_sol
         pname = Path(parent["path"]).name
+        snap = self._snapshot()      # Session 44b: the original picture and its results come back afterwards
+        try:
+            self._circle_work(ra, dec, r, parent, pname)
+        finally:
+            got = self._circle_capture() if getattr(self, "_circle_ok", False) else None
+            self._restore(snap)
+            if got is not None:
+                self._circle_window(got)
+                self.mine_status.value = (f"&nbsp;{got['name']} is open in its own window over {html_escape(pname)}. "
+                                          "Minimise it to see your original picture and its details; close it when "
+                                          "done (its picture stays in your image list).")
+
+    CIRCLE_KEEP = {"_worker", "_worker_name", "_busy", "_job_running", "_job_lock", "_stop_req", "_in_job",
+                   "_job_t0", "_job_shown", "_job_logged", "_hint_override", "_width_override", "_budget_override",
+                   "_circle_layer", "_circle_wins", "_circle_ok", "_ws_chrome", "callbacks", "mine_paths",
+                   "_neb_job", "_poll_ctx", "_poll_off", "_in_poll"}
+
+    def _snapshot(self):
+        """Session 44b: everything on screen and in memory for the current picture (shallow: the objects
+        themselves are kept, not copied; a later job replaces them rather than changing them)."""
+        import ipywidgets as W
+        attrs = dict(self.__dict__)
+        wid = {}
+        for k, v in attrs.items():
+            if k in self.CIRCLE_KEEP:
+                continue
+            if isinstance(v, W.Output):
+                wid[k] = ("outputs", v.outputs)
+            elif isinstance(v, (W.HTML, W.Text, W.Textarea, W.Image, W.Label, W.Dropdown, W.Checkbox)):
+                wid[k] = ("value", v.value)
+            elif isinstance(v, W.Box):
+                wid[k] = ("children", v.children)
+        return attrs, wid
+
+    def _restore(self, snap):
+        import ipywidgets as W
+        attrs, wid = snap
+        for k, (what, val) in wid.items():
+            w = attrs[k]
+            try:
+                if getattr(w, what) is not val and getattr(w, what) != val:
+                    setattr(w, what, val)
+            except Exception as exc:
+                hl.log_problem(f"restore {k}", exc)
+        for k, v in attrs.items():
+            if k in self.CIRCLE_KEEP or isinstance(v, W.Widget):
+                continue
+            if self.__dict__.get(k) is not v:
+                self.__dict__[k] = v
+        try:
+            self._pipe_refresh()
+        except Exception:
+            pass
+
+    def _circle_capture(self):
+        """What the circle's window shows: copies of the picture, the run card, Blink, measure, stars and emission,
+        and the verdict and evidence."""
+        import copy
+        outs = [tuple(copy.deepcopy(o.outputs)) for o in (self.mine_all_out, self.mine_out, self.mine_cmp_out,
+                                                        self.mine_meas_out, self.mine_neb_out)]
+        return dict(name=str(self.mine_files.value), outs=outs, summary=self.summary.value,
+                    title=getattr(self, "_circle_title", str(self.mine_files.value)))
+
+    def _circle_window(self, got):
+        """Session 44b: a window over the original picture, with a minimise and a close button; the original and
+        its details stay underneath, unchanged."""
+        import ipywidgets as W
+        layer = getattr(self, "_circle_layer", None)
+        if layer is None:
+            return
+        outs = []
+        for data in got["outs"]:
+            o = W.Output()
+            o.outputs = data
+            outs.append(o)
+        title = W.HTML(f"<div class='ws-cw-title'>{got['title']}</div>")
+        mini = W.Button(description="\u2013", tooltip="Minimise (the original picture is underneath)")
+        mini.add_class("ws-cw-min")
+        close = W.Button(description="\u00d7", tooltip="Close this circle (its files stay in your uploads and results)")
+        close.add_class("ws-cw-close")
+        head = W.HBox([title, mini, close])
+        head.add_class("ws-cw-head")
+        left = W.VBox(outs)
+        left.add_class("ws-cw-left")
+        right = W.VBox([W.HTML("<div class='ws-cw-sub'>Verdict and evidence for this circle</div>"),
+                        W.HTML(got["summary"])])
+        right.add_class("ws-cw-right")
+        body = W.HBox([left, right])
+        body.add_class("ws-cw-body")
+        win = W.VBox([head, body])
+        win.add_class("ws-cw")
+        win._cw_min = mini
+
+        def set_open(w, on):
+            b = getattr(w, "_cw_min", None)
+            if on:
+                w.add_class("open")
+                w.remove_class("min")
+                if b is not None:
+                    b.description = "\u2013"
+                    b.remove_class("wide")
+            else:
+                w.remove_class("open")
+                w.add_class("min")
+                if b is not None:
+                    b.description = "Open"
+                    b.add_class("wide")
+
+        def toggle(_b):
+            if "open" in win._dom_classes:
+                set_open(win, False)
+            else:
+                for other in layer.children:
+                    set_open(other, False)
+                set_open(win, True)
+        mini.on_click(toggle)
+        close.on_click(lambda _b: setattr(layer, "children", tuple(c for c in layer.children if c is not win)))
+        for other in layer.children:
+            set_open(other, False)
+        set_open(win, True)
+        layer.children = tuple(layer.children) + (win,)
+
+    def _circle_work(self, ra, dec, r, parent, pname):
+        import time as _t
+        import astropy.units as u
+        from astropy.coordinates import SkyCoord
+        import aletheia_circle as circ
+        self._circle_ok = False
         self.mine_status.value = f"&nbsp;Cutting the circle out of {html_escape(pname)}..."
         try:
             out = circ.make(parent, ra, dec, r, self._uploads())
@@ -3077,7 +3227,11 @@ class AletheiaApp:
                                   f"({out['size'][0]} x {out['size'][1]} px, enlarged x{out['upscale']:.1f}; {how}). "
                                   "Running every step on it...")
         self._action_log(f"Circle {out['n']} of {pname}: {how}")
+        d = ac.describe(ac.parse_position(f"{ra:.6f} {dec:+.6f}"))
+        self._circle_title = (f"<b>Circle {out['n']}</b> of {html_escape(pname)} &nbsp;·&nbsp; {d['pn_g']} &nbsp;·&nbsp; "
+                              f"{2 * r:.1f}' across &nbsp;·&nbsp; {how}")
         self._full_run()
+        self._circle_ok = True
 
     def _mine_circle_here(self, ra, dec, radius_arcmin):
         """Session 21: the circle you drew on your image. Its centre is analysed with the circle's diameter as the

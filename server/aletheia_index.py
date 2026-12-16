@@ -611,11 +611,13 @@ def _sky_remember(path, key, group, width_arcmin):
 def _workers():
     import os
     n = os.cpu_count() or 2
-    return max(1, min(3, n // 2))
+    return max(2, min(4, n // 2))
 
 
 def solve_sky(xy, shape, folder, progress=print, width_arcmin=None, limit_total_s=SKY_TOTAL_S, memory_file=None,
-              workers=None):
+              workers=None, quick=False, skip=None):
+    # quick (Session 44b): only the size solved last time and the wide fields (seconds); the error then carries
+    # .tried_groups, which a later full call passes as skip so nothing is searched twice.
     """No position: the whole sky, group by group (only the group for the field size when it is known).
     Session 32c: faster. (1) A picture of the same size as one solved before starts with that field size and
     a tight scale range (one group, seconds). (2) The parts of a group are searched by several engine processes
@@ -643,64 +645,76 @@ def solve_sky(xy, shape, folder, progress=print, width_arcmin=None, limit_total_
         order = sorted(SKY_GROUPS, key=lambda g: -g[3])   # Session 42c: widest first (smallest files, fastest)
         for g in order:
             plan.append((g[0], g, 0.6 * g[2] * 60.0 / longest, min(MAX_SCALE, 1.6 * g[3] * 60.0 / longest)))
-    tried, ran = [], False
-    for gi, (label, g, lo, hi) in enumerate(plan, 1):
+    if quick:
+        plan = [x for x in plan if "(as last time)" in x[0] or x[1][2] >= 60][:2]
+    if skip:
+        plan = [x for x in plan if (x[1][0], round(x[2], 4), round(x[3], 4)) not in skip]
+    # Session 44b: one queue of (group, part) jobs, run several at a time across groups, so a wrong guess
+    # (a remembered size that belongs to another picture of the same pixel size) no longer holds the right
+    # group back; the first match stops everything
+    done_groups, jobs, tried, ran = set(), [], [], False
+    for label, g, lo, hi in plan:
+        done_groups.add((g[0], round(lo, 4), round(hi, 4)))
         paths = [folder / n for _, n, _ in sky_files([g])]
         paths = [p for p in paths if p.exists() and p.stat().st_size % 2880 == 0]
         if not paths:
             tried.append(f"{label} (not downloaded)")
             continue
-        batches = _batches(paths)
-        run_s = 12 if g[2] >= 60 else SKY_RUN_S   # Session 42c: wide files are small, a match comes in seconds
-        waiting, running, timed_out = list(enumerate(batches, 1)), [], False
-        progress(f"whole-sky solve on this computer: {label} (step {gi} of {len(plan)}, {len(batches)} parts, "
-                 f"{min(workers, len(batches))} at a time, {time.time() - t0:.0f} s so far)...")
-        try:
-            while waiting or running:
-                while waiting and len(running) < workers and time.time() - t0 < limit_total_s:
-                    bi, batch = waiting.pop(0)
-                    running.append((bi, _start_engine(xy, batch, None, None, -1.0, (lo, hi), 60)))
-                if not running:
-                    timed_out = True
-                    break
-                tick()
-                time.sleep(0.4)
-                for bi, h in list(running):
-                    if h["proc"].poll() is not None:
-                        running.remove((bi, h))
-                        ran = True
+        run_s = 5 if "(as last time)" in label else (8 if g[2] >= 60 else SKY_RUN_S)
+        tried.append(label)
+        for batch in _batches(paths):
+            jobs.append((label, g, lo, hi, batch, run_s))
+    workers = max(workers, 2)
+    progress(f"whole-sky solve on this computer: {len(jobs)} searches ({', '.join(t for t in tried[:4])}), "
+             f"{workers} at a time...")
+    waiting, running, timed_out = list(jobs), [], False
+    try:
+        while waiting or running:
+            while waiting and len(running) < workers and time.time() - t0 < limit_total_s:
+                job = waiting.pop(0)
+                running.append((job, _start_engine(xy, job[4], None, None, -1.0, (job[2], job[3]), 60)))
+            if not running:
+                timed_out = bool(waiting)
+                break
+            tick()
+            time.sleep(0.25)
+            for job, h in list(running):
+                label, g, lo, hi, _b, run_s = job
+                if h["proc"].poll() is not None:
+                    running.remove((job, h))
+                    ran = True
+                    try:
+                        res = _finish_engine(h)
+                    except Exception:
+                        res = None
+                    if res is not None:
+                        w, lo_, nm = res
                         try:
-                            res = _finish_engine(h)
+                            from astropy.wcs.utils import proj_plane_pixel_scales
+                            width = float(np.mean(proj_plane_pixel_scales(w))) * 3600 * longest / 60.0
                         except Exception:
-                            res = None
-                        if res is not None:
-                            w, lo_, nm = res
-                            try:
-                                from astropy.wcs.utils import proj_plane_pixel_scales
-                                width = float(np.mean(proj_plane_pixel_scales(w))) * 3600 * longest / 60.0
-                            except Exception:
-                                width = 0.5 * (lo + hi) * longest / 60.0
-                            _sky_remember(memory_file, key, g[0], width)
-                            return dict(wcs=w, logodds=lo_, matched=nm, stage=f"whole sky, {g[0]}",
-                                        seconds=round(time.time() - t0, 1))
-                    elif time.time() - h["t"] > run_s or time.time() - t0 > limit_total_s:   # Session 44: hard end
-                        running.remove((bi, h))
-                        _kill_engine(h)
-                        h["td"].cleanup()
-                        ran = True
-                if time.time() - t0 > limit_total_s and not running:
-                    timed_out = True
-                    break
-        finally:
-            for _bi, h in running:
-                _kill_engine(h)
-                h["td"].cleanup()
-        tried.append(label + (" (time up)" if timed_out else ""))
-        if timed_out:
-            break
+                            width = 0.5 * (lo + hi) * longest / 60.0
+                        _sky_remember(memory_file, key, g[0], width)
+                        return dict(wcs=w, logodds=lo_, matched=nm, stage=f"whole sky, {g[0]}",
+                                    seconds=round(time.time() - t0, 1))
+                elif time.time() - h["t"] > run_s or time.time() - t0 > limit_total_s:
+                    running.remove((job, h))
+                    _kill_engine(h)
+                    h["td"].cleanup()
+                    ran = True
+            if time.time() - t0 > limit_total_s and not running:
+                timed_out = True
+                break
+    finally:
+        for _j, h in running:
+            _kill_engine(h)
+            h["td"].cleanup()
+    if timed_out:
+        tried.append("time up")
     exc = RuntimeError("no match on the whole sky with the index files on this computer (tried "
                        + ", ".join(tried) + ")")
     exc.engine_ran = ran
+    exc.tried_groups = done_groups
     raise exc
 
 

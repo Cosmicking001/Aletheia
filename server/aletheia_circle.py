@@ -59,10 +59,18 @@ def make(sol, ra, dec, radius_arcmin, folder, n=None, reader=None):
         g = grey[y0:y1, x0:x1].astype(np.float32)
         lo, hi = np.nanpercentile(g, 0.5), np.nanpercentile(g, 99.8)
         crop = (np.clip((g - lo) / max(hi - lo, 1e-6), 0, 1) ** 0.5 * 255).astype(np.uint8)
-    im = Image.fromarray(np.ascontiguousarray(crop[::-1]))          # back to top-row-first for the PNG
-    w_new, h_new = max(1, round(im.size[0] * upscale)), max(1, round(im.size[1] * upscale))
-    if (w_new, h_new) != im.size:
-        im = im.resize((w_new, h_new), Image.LANCZOS)
+    crop = np.ascontiguousarray(crop[::-1])                         # back to top-row-first for the PNG
+    h0, w0 = crop.shape[:2]
+    w_new, h_new = max(1, round(w0 * upscale)), max(1, round(h0 * upscale))
+    if upscale > 1:   # Session 44b: nebula-safe enlargement (clamped cubic: no rings, no sharpening, no AI)
+        import aletheia_upscale as upx
+        crop = upx.enlarge(crop, upscale)
+        h_new, w_new = crop.shape[:2]
+        im = Image.fromarray(crop)
+    else:
+        im = Image.fromarray(crop)
+        if (w_new, h_new) != im.size:
+            im = im.resize((w_new, h_new), Image.LANCZOS)   # reducing a very large cut-out
     stem = base_stem(Path(sol["path"]).stem)
     n = n or next_number(folder, stem)
     name = f"{stem} - Circle {n}.png"

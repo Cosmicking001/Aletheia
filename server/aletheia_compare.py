@@ -51,6 +51,46 @@ def resample(sol, grid, n):
     return grey, rgb, covered
 
 
+def fine_mine(sol, centre, fov, n):
+    """Session 44b: your picture on an n x n grid, sampled from its FULL-resolution pixels with the clamped cubic
+    of aletheia_upscale (no added detail, no rings). Returns a PNG data URI."""
+    import aletheia_panels as pn
+    import aletheia_upscale as upx
+    from scipy import ndimage
+    grid = pn.grid_wcs(centre, fov, n)
+    gy, gx = np.mgrid[0:n, 0:n]
+    ra, dec = grid.all_pix2world(gx.ravel().astype(float), gy.ravel().astype(float), 0)
+    px, py = sol["to_pixel"](ra, dec)
+    grey, rgb, F = upx.full_resolution(sol)
+    fx = (np.asarray(px, float) * F + (F - 1) / 2.0).reshape(n, n)
+    fy = (np.asarray(py, float) * F + (F - 1) / 2.0).reshape(n, n)
+    step = float(np.nanmedian(np.hypot(np.diff(fx, axis=1), np.diff(fy, axis=1))))
+    src = np.asarray(rgb if rgb is not None else grey, dtype=np.float32)
+    if step > 1.2:   # the grid is coarser than your pixels here: smooth first, as in resample
+        sig = 0.42 * step
+        src = (np.dstack([ndimage.gaussian_filter(src[..., i], sig) for i in range(3)]) if src.ndim == 3
+               else ndimage.gaussian_filter(src, sig))
+    img = upx.sample(src, fy, fx, cval=np.nan)
+    if src.ndim == 3:
+        return _png(np.clip(np.nan_to_num(img, nan=0.0), 0, 255).astype(np.uint8), grey=False)
+    return _png(img)
+
+
+def enlarge_view(view, sol, centre, up):
+    """Session 44b: the Blink view enlarged up times (nebula-safe): your picture again from its full-resolution
+    pixels, the surveys and differences enlarged with the same clamped cubic. Nothing is sharpened or invented."""
+    import aletheia_upscale as upx
+    up = int(max(1, min(up, 1800 // max(1, view["n"]))))
+    if up <= 1:
+        return view
+    v = dict(view)
+    v["mine"] = fine_mine(sol, centre, view["fov"], view["n"] * up)
+    v["surveys"] = [(k, lab, upx.enlarge_png(p, up)) for k, lab, p in view["surveys"]]
+    v["diffs"] = [(k, lab, upx.enlarge_png(p, up)) for k, lab, p in view["diffs"]]
+    v["up"] = up
+    return v
+
+
 def _norm(d):
     """Sky to 0, the brightest stars to about 1 (robust), so two images of different depth can be
     differenced."""
@@ -167,6 +207,8 @@ def html(view, uid, size_arcmin=None, width=460):
     fov = view["fov"]
     if view.get("whole"):
         width = max(width, 640)
+    if view.get("up"):   # Session 44b: an enlarged view is shown larger
+        width = max(width, 760)
     r = (0.5 * float(size_arcmin) / fov * width) if size_arcmin else (0.06 * width if not view.get("whole") else 10)
     rx, ry = view.get("ring") or (0.5, 0.5)
     opts = "".join(f"<option value='{i}'>{lab}</option>" for i, (_, lab, _) in enumerate(view["surveys"]))
@@ -211,6 +253,8 @@ def html(view, uid, size_arcmin=None, width=460):
    <div style='color:#A3A8AE;margin-top:8px'>Contrast inside the dashed ring (stars covered), in units of the
    sky noise: {SEEN:g} or more clearly visible, {FAINT:g} to {SEEN:g} faint, below {FAINT:g} not seen.
    Your image covers {100 * view['coverage']:.0f}% of this {fov:.1f}' field.<br>
+   {("Enlarged x" + str(view["up"]) + ": your full-resolution pixels and the surveys, clamped cubic (smoother, no new "
+     "detail, no sharpening, no AI, no rings round stars).<br>") if view.get("up") else ""}
    Blink: your image and the survey in turn. Fade: your image over the survey. Difference: bright =
    more light in your image, dark = more in the survey (different filters and depth: a guide for the eye,
    not a measurement).</div>
