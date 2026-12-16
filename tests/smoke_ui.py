@@ -85,6 +85,38 @@ async def main():
                 except Exception as exc:
                     check(False, f"{name}: {str(exc)[:80]}")
             await pg.get_by_role("button", name="Your image", exact=True).first.click()
+            # Session 44d: the way it was used on 16 Dec: Run all with nothing clicked, a circle, then the buttons
+            # on the original picture (they said "click first" or "Could not read the position")
+            await pg.get_by_role("button", name="Run all").first.click()
+            await pg.wait_for_timeout(1500)
+            await wait_idle(pg, 300)
+            card = await pg.locator(".ws-win").first.inner_text()
+            check("Run everything on" in card and "no nebula-like glow" not in card,
+                  "Run all with nothing clicked picks a target and runs")
+            q = pg.locator(".ws-win button[id^=Q]")
+            if await q.count():
+                await q.first.click()
+                box = await pg.locator(".ws-win canvas[id^=M]").first.bounding_box()
+                await pg.mouse.click(box["x"] + box["width"] * 0.55, box["y"] + box["height"] * 0.5)
+                await pg.wait_for_timeout(400)
+                await pg.locator(".ws-win button[id^=A]").filter(has_text="Analyse circle").first.click()
+                await pg.wait_for_timeout(1500)
+                await wait_idle(pg, 300)
+                if await pg.locator(".ws-cw-close").count():
+                    await pg.locator(".ws-cw-close").first.click()
+                    await pg.wait_for_timeout(500)
+                for name in ("Central star", "Compare", "Measure", "Stars"):
+                    await pg.get_by_role("button", name=name, exact=True).first.click(timeout=3000)
+                    await pg.wait_for_timeout(1000)
+                    await wait_idle(pg, 150)
+                    st = await pg.locator(".ws-status").first.inner_text()
+                    bad = [w for w in ("click the nebula", "Could not read", "first (click", "Analyse a position")
+                           if w in st]
+                    check(not bad, f"{name} works on the original after a circle" + (f": {st[:120]}" if bad else ""))
+                    close = pg.locator(".al-sc-modal").get_by_role("button", name="Close", exact=True)
+                    if await close.count() and await close.first.is_visible():
+                        await close.first.click()
+                        await pg.wait_for_timeout(300)
             # click the middle of the picture, then every long job one after the other
             box = await pg.locator("canvas[id^=M]").first.bounding_box()
             await pg.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)

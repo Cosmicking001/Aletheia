@@ -1806,10 +1806,22 @@ class AletheiaApp:
     def _gaia_only(self):
         """Central-star search at the typed position without the full analysis (Gaia, plus the online
         catalogues when they answer), then the window."""
+        text = (self.pos.value or "").strip()
+        if not text and self.mine_sol is not None:   # Session 44d: your click, circle or named object
+            tgt = self._full_target()
+            if tgt is not None:
+                d = ac.describe(ac.parse_position(f"{tgt[0]:.6f} {tgt[1]:+.6f}"))
+                text = self.pos.value = self._pos_auto = f"{d['ra_hms']} {d['dec_dms']}"
+                if tgt[2] and not (self.size.value or "").strip():
+                    self.size.value = f"{2 * tgt[2]:.2f}"
+        if not text:
+            self.status.value = ("<span style='color:#E8A33D'>&nbsp;Central star: click the nebula on your picture "
+                                 "first, or type a position in Go to</span>")
+            return
         try:
-            coord = ac.parse_position(self.pos.value)
+            coord = ac.parse_position(text)
         except Exception as exc:
-            self.status.value = f"&nbsp;Could not read the position: {exc}"
+            self.status.value = f"&nbsp;Could not read the position in Go to ({text[:40]}): {exc}"
             return
         size = self._num(self.size.value)
         self.status.value = "&nbsp;Looking for central-star candidates with Gaia..."
@@ -2372,7 +2384,8 @@ class AletheiaApp:
             return
         except Exception as exc:   # shown in this panel, never a silent stop
             self._solve_log("failed: " + " ".join(str(exc).split())[:200])
-            hl.log_problem("your image: plate solve", exc)
+            if getattr(self, "_budget_override", None) is None:   # a circle's own solve has a fallback: not a problem
+                hl.log_problem("your image: plate solve", exc)
             self.mine_status.value = f"<span style='color:#E8A33D'>&nbsp;Could not solve this image: " \
                                      f"{' '.join(str(exc).split())[:320]}</span>"
             return
@@ -2445,8 +2458,11 @@ class AletheiaApp:
             ra, dec, rad = self.mine_circle
         elif self.mine_points:
             (ra, dec), rad = self.mine_points[-1], None
+        elif (named := self._full_target()) is not None:   # Session 44d: the named object in the picture
+            ra, dec, rad, _how = named
         else:
-            self.mine_status.value = "&nbsp;Click the nebula on your image (or draw a circle round it) first"
+            self.mine_status.value = ("<span style='color:#E8A33D'>&nbsp;Measure: click the nebula on your picture "
+                                      "first (or draw a circle round it)</span>")
             return
         try:
             m = me.measure(self.mine_sol, ra, dec, rad)
@@ -2558,8 +2574,7 @@ class AletheiaApp:
         if self.mine_sol is None:
             self.mine_status.value = "&nbsp;Plate solve your image first"
             return
-        if self.result is None:
-            self.mine_status.value = "&nbsp;Analyse a position in your image first (click it, or Measure the nebula)"
+        if not self._need_position("Compare"):
             return
         if not any(p.get("status") == "ok" for p in (self.panel or {}).values()):
             self.mine_status.value = ("&nbsp;No survey images for this position yet: tick surveys on the left and "
@@ -2793,10 +2808,10 @@ class AletheiaApp:
             step("Plate solve", True, f"{sol['method']}; {sol['scale']:.2f}\"/px; field {sol['width_arcmin']:.1f}' x "
                                       f"{sol['height_arcmin']:.1f}'")
             # 2. the object
-            tgt = self._full_target()
+            tgt = self._full_target() or self._smudge_target()
             if tgt is None:
-                step("Object", False, "click the nebula on your image (or draw a circle round it), then press Run "
-                                      "everything again")
+                step("Object", False, "no nebula-like glow found on its own: click the nebula on your image (or draw "
+                                      "a circle round it), then press Run everything again")
                 return
             ra, dec, rad, how = tgt
             if rad is None:
@@ -3056,6 +3071,11 @@ class AletheiaApp:
         finally:
             got = self._circle_capture() if getattr(self, "_circle_ok", False) else None
             self._restore(snap)
+            # Session 44d: you drew the circle on the original: its buttons now work on that area too
+            if self.mine_sol is not None and Path(self.mine_sol["path"]).name == pname:
+                self.mine_circle, self.mine_points = (ra, dec, r), (list(self.mine_points) + [(ra, dec)])[-20:]
+                d = ac.describe(ac.parse_position(f"{ra:.6f} {dec:+.6f}"))
+                self.pos.value = self._pos_auto = f"{d['ra_hms']} {d['dec_dms']}"
             if got is not None:
                 self._circle_window(got)
                 self.mine_status.value = (f"&nbsp;{got['name']} is open in its own window over {html_escape(pname)}. "
@@ -3261,6 +3281,41 @@ class AletheiaApp:
         self.pos.value = self._pos_auto = f"{d['ra_hms']} {d['dec_dms']}"
         self.status.value = f"&nbsp;Position set from your image ({d['pn_g']}): give a size if you know it, then " \
                             "press Analyse field"
+
+    def _smudge_target(self):
+        """Session 44d: nothing clicked or drawn: the most nebula-like isolated glow the smudge finder sees in the
+        picture (ra, dec, radius_arcmin, how), or None."""
+        try:
+            import aletheia_smudge as sm
+            self.mine_status.value = "&nbsp;Nothing clicked: looking for the most nebula-like glow in your picture..."
+            cands, _info = sm.find(self.mine_sol)
+            cands = [c for c in cands if c.get("score", 0) >= 0.35]
+            if not cands:
+                return None
+            c = max(cands, key=lambda c: c["score"])
+            return (c["ra"], c["dec"], max(0.3, 1.3 * c["radius_arcsec"] / 60.0),
+                    f"the most nebula-like glow found (score {c['score']:.2f}; click elsewhere to choose another)")
+        except Exception as exc:
+            hl.log_problem("run everything: smudge finder", exc)
+            return None
+
+    def _need_position(self, what):
+        """Session 44d: a button that needs an analysed position. If none is analysed yet but your picture has a
+        clicked point, a drawn circle or a named object in it, that is analysed first. True when ready."""
+        if self.result is not None:
+            return True
+        if self.mine_sol is None:
+            self.mine_status.value = f"&nbsp;{what}: open and Solve a picture first, or type a position in Go to and press Analyse"
+            return False
+        tgt = self._full_target()
+        if tgt is None:
+            self.mine_status.value = (f"<span style='color:#E8A33D'>&nbsp;{what}: click the nebula on your picture "
+                                      "first (or draw a circle round it, or press Run all and Aletheia picks the "
+                                      "most nebula-like glow)</span>")
+            return False
+        ra, dec, rad, how = tgt
+        self._analyse_at(ra, dec, None, how, keep_size=rad is not None)
+        return self.result is not None
 
     def _analyse_at(self, ra, dec, cut_arcmin, what, keep_size=False):
         """Fills the search boxes and runs the full analysis (catalogues, imposters, central star, surveys)."""
