@@ -285,7 +285,7 @@ def waited(fn, limit_s, what):
 
 
 # ----------------------------------------------------------------------------- checking
-def engine_stars(d, nmax=200):
+def engine_stars(d, nmax=200, bright=False):
     """Session 41e: the stars for the astrometry.net engine, found by astrometry.net's own detector (image2xy,
     installed with the engine), brightest first. It copes with crowded Milky Way fields full of nebulosity
     where find_stars picks knots of nebula; tested on the G304.4-3.1 picture, which solved in 2 s with these
@@ -300,9 +300,14 @@ def engine_stars(d, nmax=200):
         a = np.ascontiguousarray(np.nan_to_num(np.asarray(d, dtype=np.float32), nan=float(np.nanmedian(d))))
         bk = sep.Background(a, bw=16, bh=16)
         o = sep.extract(a - bk, 5.0, err=bk.globalrms, minarea=3, deblend_cont=0.005)
-        o = o[o["flag"] == 0]
         ell = o["a"] / np.maximum(o["b"], 1e-3)
-        o = o[(ell < 1.5) & (o["npix"] < 200)]
+        if bright:
+            # Session 44e: the brightest stars kept (blended and large ones too). The index files are built from
+            # the brightest stars, so the compact list below misses dense Milky Way fields (PaRasMoMi 1); this one
+            # misses nebulous fields where knots pass as stars (Abell 1, G304). Both are tried together.
+            o = o[(o["flag"] < 16) & (ell < 2.0)]
+        else:
+            o = o[(o["flag"] == 0) & (ell < 1.5) & (o["npix"] < 200)]
         o = o[np.argsort(-o["flux"])][:nmax]
         if len(o) >= 30:
             return np.column_stack([np.asarray(o["x"], float), np.asarray(o["y"], float)])
@@ -735,6 +740,14 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
             if "xy" not in xy_once:
                 xy_once["xy"] = engine_stars(disp, nmax=200)
             return xy_once["xy"]
+
+        def stars_bright():   # Session 44e: the second list, searched alongside the first
+            if "xyb" not in xy_once:
+                try:
+                    xy_once["xyb"] = engine_stars(disp, nmax=200, bright=True)
+                except Exception:
+                    xy_once["xyb"] = None
+            return xy_once["xyb"]
         quick_sky = None
         if index_dirs is not None and index_dirs[1] is None:
             # Session 44b: the whole-sky library first, but only the picture size solved last time and the wide
@@ -744,6 +757,7 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
                 if ix.sky_ready(index_dirs[0]):
                     width_q = (max(disp.shape) * scale_guess / 60.0) if (scale_guess and not scale_from_memory) else None
                     res = ix.solve_sky(stars(), disp.shape, index_dirs[0], progress, width_arcmin=width_q,
+                                       xy_alt=stars_bright(),
                                        limit_total_s=min(15.0, 0.25 * budget), quick=True,
                                        memory_file=(Path(scales_file).with_name("sky_solves.json")
                                                     if scales_file else None))
@@ -783,6 +797,7 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
                     sky_tried = True
                     width_am = (max(disp.shape) * scale_guess / 60.0) if scale_guess else None
                     res = ix.solve_sky(stars(), disp.shape, index_dirs[0], progress, skip=quick_sky,
+                                       xy_alt=stars_bright(),
                                        width_arcmin=width_am if not scale_from_memory else None,
                                        limit_total_s=max(10.0, budget - (time.time() - t_start) - 8),
                                        memory_file=(Path(scales_file).with_name("sky_solves.json")

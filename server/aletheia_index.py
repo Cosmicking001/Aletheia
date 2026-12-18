@@ -615,7 +615,7 @@ def _workers():
 
 
 def solve_sky(xy, shape, folder, progress=print, width_arcmin=None, limit_total_s=SKY_TOTAL_S, memory_file=None,
-              workers=None, quick=False, skip=None):
+              workers=None, quick=False, skip=None, xy_alt=None):
     # quick (Session 44b): only the size solved last time and the wide fields (seconds); the error then carries
     # .tried_groups, which a later full call passes as skip so nothing is searched twice.
     """No position: the whole sky, group by group (only the group for the field size when it is known).
@@ -663,7 +663,9 @@ def solve_sky(xy, shape, folder, progress=print, width_arcmin=None, limit_total_
         run_s = 5 if "(as last time)" in label else (8 if g[2] >= 60 else SKY_RUN_S)
         tried.append(label)
         for batch in _batches(paths):
-            jobs.append((label, g, lo, hi, batch, run_s))
+            jobs.append((label, g, lo, hi, batch, run_s, xy))
+            if xy_alt is not None and len(xy_alt) >= 20:   # Session 44e: the bright-star list, same search
+                jobs.append((label, g, lo, hi, batch, run_s, xy_alt))
     workers = max(workers, 2)
     progress(f"whole-sky solve on this computer: {len(jobs)} searches ({', '.join(t for t in tried[:4])}), "
              f"{workers} at a time...")
@@ -672,16 +674,16 @@ def solve_sky(xy, shape, folder, progress=print, width_arcmin=None, limit_total_
         while waiting or running:
             while waiting and len(running) < workers and time.time() - t0 < limit_total_s:
                 job = waiting.pop(0)
-                running.append((job, _start_engine(xy, job[4], None, None, -1.0, (job[2], job[3]), 60)))
+                running.append((job, _start_engine(job[6], job[4], None, None, -1.0, (job[2], job[3]), 60)))
             if not running:
                 timed_out = bool(waiting)
                 break
             tick()
             time.sleep(0.25)
             for job, h in list(running):
-                label, g, lo, hi, _b, run_s = job
+                label, g, lo, hi, _b, run_s, _xy = job
                 if h["proc"].poll() is not None:
-                    running.remove((job, h))
+                    running[:] = [x for x in running if x[1] is not h]
                     ran = True
                     try:
                         res = _finish_engine(h)
@@ -698,7 +700,7 @@ def solve_sky(xy, shape, folder, progress=print, width_arcmin=None, limit_total_
                         return dict(wcs=w, logodds=lo_, matched=nm, stage=f"whole sky, {g[0]}",
                                     seconds=round(time.time() - t0, 1))
                 elif time.time() - h["t"] > run_s or time.time() - t0 > limit_total_s:
-                    running.remove((job, h))
+                    running[:] = [x for x in running if x[1] is not h]
                     _kill_engine(h)
                     h["td"].cleanup()
                     ran = True
