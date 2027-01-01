@@ -51,7 +51,7 @@ async def main():
     log = DATA / "results" / "problems.log"
     log_size = log.stat().st_size if log.exists() else 0
     async with async_playwright() as p:
-        b = await p.chromium.launch()
+        b = await p.chromium.launch(args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader'])
         pg = await (await b.new_context(viewport={"width": 1600, "height": 950})).new_page()
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e) + " @ " + str(getattr(e, "stack", ""))[:300]))
@@ -75,6 +75,9 @@ async def main():
             await pg.evaluate("window.aletheiaFx()")
             check(await pg.evaluate("document.querySelector('.aletheia.ws').classList.contains('plain')") == want,
                   "Liquid effects " + ("off" if want else "on"))
+        await pg.wait_for_timeout(900)
+        n = await pg.locator(".ws-tools button.has-metal canvas").count()      # Session 46: Solve, Run all, Night
+        check(n >= 3, f"silver rims on the three buttons ({n})")
         for pic in PICTURES:
             print(pic)
             try:
@@ -85,18 +88,23 @@ async def main():
             await pg.wait_for_timeout(600)
             t = time.time()
             await pg.get_by_role("button", name="Solve").first.click()
+            try:      # Session 46: the voice ring is drawn while it solves (a solve under half a second may skip it)
+                await pg.wait_for_selector(".ws-solve.on .ringbox canvas", timeout=4000)
+                check(True, "the voice ring shows while solving")
+            except Exception:
+                check(time.time() - t < 6 and await pg.locator("canvas[id^=M]").count() > 0, "the voice ring shows while solving")
             try:
                 await pg.wait_for_selector("canvas[id^=M]", timeout=75000)
                 check(time.time() - t <= 65, f"solved and shown in {time.time() - t:.0f} s (limit 65)")
             except Exception:
                 check(False, "solved picture shown")
                 continue
-            try:      # Session 45: the ribbed glass always leaves the picture again
+            try:      # Session 46: the voice ring always leaves the picture again
                 await pg.wait_for_function("(() => { const s = document.querySelector('.ws-solve'); return !s || s.style.display === 'none'; })()",
                                            timeout=20000)
-                check(True, "the loading glass is gone")
+                check(True, "the loading ring is gone")
             except Exception:
-                check(False, "the loading glass is gone")
+                check(False, "the loading ring is gone")
             await wait_idle(pg, 60)
             # clicks that must answer at once while nothing runs
             for name in ("Night", "Night", "Field", "Your image", "Survey grid", "Processing", "Live sky"):

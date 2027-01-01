@@ -715,7 +715,7 @@ APP_CSS = """<style>
 .aletheia ::-webkit-scrollbar { width:8px; height:8px; }
 .aletheia ::-webkit-scrollbar-track { background:#0A0B0C; }
 .aletheia ::-webkit-scrollbar-thumb { background:#33383F; }
-.aletheia canvas { border-radius:0; }
+.aletheia canvas:not(.metal-fx-canvas) { border-radius:0; }
 .aletheia img { border-radius:0 !important; }
 .aletheia .al-status .widget-html-content { display:inline-block; background:#0F1113; border:1px solid #23272C;
   border-left:2px solid #7C8288; padding:7px 12px; color:#CFCAC0; font-family:'IBM Plex Mono', monospace !important;
@@ -749,8 +749,8 @@ def _esc(t):
     return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def _emblem_uri(base, rgb=(236, 132, 66), name="emblem.png"):
-    """Session 28: your emblem (config/brand) tinted one colour (amber in the header, bone on the loading
+def _emblem_uri(base, rgb=(243, 243, 243), name="emblem.png"):
+    """Session 28: your emblem (config/brand) tinted one colour (white in the header, bone on the loading
     screen), as a data URI. None when the brand files are not there."""
     import base64
     import io
@@ -770,7 +770,7 @@ def _emblem_uri(base, rgb=(236, 132, 66), name="emblem.png"):
 
 
 def logo_html(base):
-    """Session 28 header lockup: amber emblem, ALETHEIA in wide capitals, and the line beneath."""
+    """Session 28 header lockup: white emblem, ALETHEIA in wide capitals, and the line beneath."""
     uri = _emblem_uri(base)
     mark = (f"<img src='{uri}' alt='Aletheia emblem' style='width:34px;height:auto'>" if uri else
             "<svg width='30' height='30' viewBox='0 0 30 30' aria-hidden='true'><circle cx='15' cy='15' r='11' "
@@ -844,7 +844,7 @@ def splash_logo_html(base, version=""):
         f"<i style='left:{rnd.uniform(0, 100):.2f}%;top:{rnd.uniform(0, 100):.2f}%;width:{s}px;height:{s}px;"
         f"opacity:{rnd.uniform(0.12, 0.5 if s > 1 else 0.4):.2f}'></i>"
         for s in (2 if rnd.random() > 0.88 else 1 for _ in range(70)))
-    front, back = _emblem_uri(base, (237, 233, 224), "full.png"), _emblem_uri(base, (236, 132, 66), "full.png")
+    front, back = _emblem_uri(base, (237, 233, 224), "full.png"), _emblem_uri(base, (140, 146, 156), "full.png")
     logo = (f"<div class='logo'><img class='back' src='{back}' alt=''><img class='front' src='{front}' "
             "alt='Aletheia, nebula discovery software'></div>" if front else
             "<div class='al-word' style='font-size:34px'>ALETHEIA</div>")
@@ -2257,7 +2257,7 @@ class AletheiaApp:
         uid = abs(hash((str(p), p.stat().st_mtime))) % 10 ** 8
         self.info.value = (f"<div style='margin:10px 0'><a id='dl{uid}' download='{p.name}' "
                            f"href='data:{mime};base64,{data}' style='display:inline-block;padding:8px 16px;"
-                           "border-radius:0;background:#EC8442;color:#fff;text-decoration:none;font-weight:500'>"
+                           "border-radius:8px;background:#4B5057;color:#fff;text-decoration:none;font-weight:500'>"
                            f"Download {p.name}</a> <span class='al-muted' style='margin-left:8px'>"
                            f"{p.stat().st_size / 1e6:.1f} MB</span></div>")
 

@@ -4,7 +4,8 @@ aletheia_glass: the liquid glass finish of the workspace (Session 45).
 Only the look of a few things that were already there, in the browser, never the data:
 - the toolbar buttons, the view switch (a drop slides to the chosen view) and the Night button
 - the status lights (Engine, Nova key, ...) as glass pills that say what they mean, and the step lights
-- the plate-solve loading: your picture behind ribbed glass with a drop that fills; it clears onto the real viewer
+- Solve, Run all and Night: a slow silver rim that bends under the mouse or a finger (assets/ring.js, source in ring_src)
+- the plate-solve loading: your emblem in a voice ring over your faint picture; it fades onto the real viewer
 - Sora for headings, menus and buttons (kept with the app, so it works offline); long reading text stays Segoe UI
 View > Liquid effects turns the glass and the motion off (for a slow laptop); it is remembered in that browser.
 
@@ -110,12 +111,11 @@ ON .ws-tools button { --x:50%; --y:0%; --h:0; position:relative; border:0 !impor
 ON .ws-tools > button:hover, ON .ws-go button:hover { transform:translate(var(--mx,0px),var(--my,0px)) scale(1.05); }
 ON .ws-tools > button:active, ON .ws-go button:active { transform:scale(1.12,.88); transition-duration:.1s !important; }
 ON .ws-tools button:disabled { opacity:.5; transform:none; }
-ON .ws-tools button.ws-primary { color:#2A0F02 !important;
-  background:radial-gradient(circle 40px at var(--x) var(--y),rgba(255,255,255,calc(.5*var(--h))),transparent 70%),
-    radial-gradient(ellipse 62% 44% at 50% 0,rgba(255,255,255,.4),transparent),
-    linear-gradient(180deg,#FFC9A6,#EE7D3E 48%,#F6A069) !important;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,228,210,.7),inset 0 -8px 11px -5px rgba(170,58,8,.6),
-    0 3px 12px rgba(232,112,52,.38) !important; }
+/* the three silver buttons: the rim and the dark fill are drawn behind the label */
+ON .ws-tools button.has-metal { isolation:isolate; overflow:visible !important; background:none !important; box-shadow:none !important; touch-action:manipulation; }
+.ws-metal, .ws-metal * { pointer-events:none !important; } .ws-metal { position:absolute; inset:0; z-index:-1; border-radius:16px; }
+ON .ws-tools button.has-metal::after { content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; opacity:var(--h);
+  transition:opacity .35s; animation:none; background:radial-gradient(circle 32px at var(--x) var(--y),rgba(255,255,255,.26),transparent); }
 ON .ws-tools button.mod-danger { color:#FFE1DC !important;
   background:radial-gradient(ellipse 62% 44% at 50% 0,rgba(255,255,255,.3),transparent),linear-gradient(180deg,#A84A45,#6B201D) !important; }
 /* icons answer the mouse a little */
@@ -127,6 +127,7 @@ ON .ws-tools .ic-cspn:hover::before { transform:rotate(45deg); } ON .ws-tools .i
 /* a press sends out a small ring */
 ON .ws-tools button.rip::after { content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
   animation:wsRip .5s ease-out forwards; }
+ON .ws-tools button.has-metal.rip::after { animation:none; }
 @keyframes wsRip { from { box-shadow:0 0 0 0 rgba(255,255,255,.45); } to { box-shadow:0 0 0 9px rgba(255,255,255,0); } }
 /* the view switch: one drop, sliding */
 ON .ws-seg { position:relative; height:36px; padding:2px; border:0 !important; border-radius:18px !important; overflow:visible;
@@ -173,26 +174,23 @@ ON .lt em { transform:translateY(-10px) scale(.75,.5); transform-origin:85% 0; t
 
 /* ---- the working sign in the status bar: your emblem in a drop that fills with the percentage ---- */
 ON .ws-status .al-loader { position:relative; width:22px !important; height:22px !important; border-radius:50%; overflow:hidden; perspective:none;
-  background:linear-gradient(0deg,#EE7D3E calc(var(--p,40)*1%),rgba(255,255,255,.10) calc(var(--p,40)*1% + 4%));
+  background:linear-gradient(0deg,rgba(214,218,226,.5) calc(var(--p,40)*1%),rgba(255,255,255,.10) calc(var(--p,40)*1% + 4%));
   box-shadow:inset 0 1px 1px rgba(255,255,255,.55),inset 0 0 0 1px rgba(255,255,255,.28); }
 ON .ws-status .al-loader img { position:absolute; inset:3px; width:16px !important; height:16px !important; animation:none;
   filter:brightness(0) invert(1); }
 
-/* ---- plate solve: ribbed glass over your picture ---- */
-.ws-solve { position:fixed; z-index:45; pointer-events:none; overflow:hidden; display:none; color:#F3F3F3; }
-.ws-solve canvas { position:absolute; inset:0; width:100%; height:100%; }
-.ws-solve .mid { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
-  text-align:center; text-shadow:0 1px 7px #000; opacity:0; transform:scale(.7); transition:opacity .2s,transform .5s cubic-bezier(.3,1.6,.4,1); }
-.ws-solve.on .mid { opacity:1; transform:none; }
-.ws-solve b { font-size:18px; font-weight:600; margin-top:10px; } .ws-solve span { font-size:12.5px; color:#E4E6E9; max-width:520px; }
-.ws-orb { position:relative; width:92px; height:92px; border-radius:50%; overflow:hidden; background:rgba(18,20,23,.55);
-  box-shadow:inset 0 2px 3px rgba(255,255,255,.55),inset 0 -2px 3px rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.3),0 8px 26px rgba(0,0,0,.55); }
-.ws-orb .liq { position:absolute; left:0; right:0; bottom:0; height:0; background:linear-gradient(#F4995F,#C4541C); transition:height .6s cubic-bezier(.3,1.2,.5,1); }
-.ws-orb svg { position:absolute; left:0; bottom:calc(100% - 1px); width:200%; height:10px; fill:#F4995F; animation:wsWave 1.7s linear infinite; }
-.ws-orb svg + svg { fill:#FFD0B0; opacity:.5; animation-duration:2.6s; animation-direction:reverse; }
-@keyframes wsWave { to { transform:translateX(-50%); } }
-.ws-orb img { position:absolute; inset:18%; width:64%; height:64%; filter:brightness(0) invert(1) drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
-.ws-orb::after { content:""; position:absolute; inset:0; border-radius:50%; background:radial-gradient(ellipse 52% 34% at 42% 12%,rgba(255,255,255,.5),transparent); }
+/* ---- plate solve: your emblem in the voice ring, over your faint picture ---- */
+.ws-solve { position:fixed; z-index:45; pointer-events:none; overflow:hidden; display:none; color:#F3F3F3; background:#0B0B0C; opacity:0; transition:opacity .25s; }
+.ws-solve.on { opacity:1; } .ws-solve.bye { opacity:0; transition:opacity .8s .35s ease; }
+.ws-solve .ghost { position:absolute; inset:12px; background:center/contain no-repeat; opacity:0; transition:opacity .6s;
+  -webkit-mask:radial-gradient(closest-side,#000 40%,transparent); mask:radial-gradient(closest-side,#000 40%,transparent); }
+.ws-solve .ghost.in { opacity:.3; }
+.ws-solve .mid { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; text-shadow:0 1px 8px #000; }
+.ws-solve .ringbox { position:relative; width:290px; height:290px; flex:none; margin:-40px 0 -18px; } .ws-solve .ringbox > div { position:absolute; inset:0; }
+.ws-solve .logo { position:absolute; left:50%; top:50%; width:116px; height:116px; margin:-58px; background:linear-gradient(#fff,#D9D5EE); will-change:transform;
+  -webkit-mask:var(--emblem) center/contain no-repeat; mask:var(--emblem) center/contain no-repeat; }
+.ws-solve b { font-size:20px; font-weight:600; } .ws-solve .say { font-size:13.5px; color:#D6DADE; max-width:560px; min-height:20px; margin-top:4px; }
+.ws-solve small { font-size:13px; color:#A5ABB2; margin-top:3px; font-variant-numeric:tabular-nums; }
 
 /* ---- night: dim red only, no white shine ---- */
 .aletheia.ws.night .ws-tools button { background:#1F0909 !important; color:#D9534D !important; box-shadow:inset 0 1px 0 rgba(217,83,77,.45),inset 0 -1px 0 rgba(217,83,77,.2) !important; }
@@ -212,10 +210,8 @@ ON .ws-status .al-loader img { position:absolute; inset:3px; width:16px !importa
 .aletheia.ws.night .lt em { background:#2A0B0B; box-shadow:0 0 0 1px #3A1212; }
 .aletheia.ws.night .ws-wt button:not(.ws-go-image):not(.ws-go-field) { background:#1A0707 !important; border-color:#3A1212 !important; box-shadow:none !important; }
 .aletheia.ws.night .ws-status .al-loader { background:#3A1212; box-shadow:none; } .aletheia.ws.night .ws-status .al-loader img { filter:none; opacity:.8; }
-.ws-solve.night canvas { filter:grayscale(1) sepia(1) hue-rotate(-38deg) saturate(6) brightness(.45); }
-.ws-solve.night b, .ws-solve.night span { color:#D9534D; } .ws-solve.night .ws-orb { background:#120505; box-shadow:inset 0 0 0 1px #6E2622; }
-.ws-solve.night .liq, .ws-solve.night svg { background:#8E3330; fill:#8E3330; } .ws-solve.night svg { background:none; }
-.ws-solve.night .ws-orb::after { display:none; } .ws-solve.night .ws-orb img { filter:grayscale(1) sepia(1) hue-rotate(-38deg) saturate(6) brightness(.75); }
+.ws-solve.night { background:#050101; } .ws-solve.night b, .ws-solve.night .say, .ws-solve.night small { color:#D9534D; } .ws-solve.night .logo { background:#A8403A; }
+.ws-solve.night .ghost { filter:grayscale(1) sepia(1) hue-rotate(-38deg) saturate(6) brightness(.5); }
 
 /* smaller screens */
 @media (max-width:1420px) { .aletheia.ws .lt { padding:0 8px 0 6px; gap:5px; font-size:11px; } .aletheia.ws .lights { gap:3px; } }
@@ -236,7 +232,7 @@ function render({ model }) {
   const plain = () => { const r = root(); return calm || !r || r.classList.contains("plain"); };
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} };
   // View > Liquid effects
-  window.aletheiaFx = () => { const r = root(); if (!r) return; const off = r.classList.toggle("plain"); store("aletheia.plain", off ? "1" : "0"); if (off) hide(); };
+  window.aletheiaFx = () => { const r = root(); if (!r) return; const off = r.classList.toggle("plain"); store("aletheia.plain", off ? "1" : "0"); if (off) hide(); rims(); };
   // the light in a button follows the mouse; the button leans up to 3 px towards it
   const btn = (e) => { const b = e.target.closest ? e.target.closest(".ws-tools button") : null; return b && !b.disabled && !plain() ? b : null; };
   let last = null;      // (a button disabled while the mouse is on it never reports that the mouse left)
@@ -245,61 +241,60 @@ function render({ model }) {
     s.setProperty("--x", 100 * x + "%"); s.setProperty("--y", 100 * y + "%"); s.setProperty("--h", "1");
     if (!b.closest(".ws-seg")) { s.setProperty("--mx", (x - .5) * 6 + "px"); s.setProperty("--my", (y - .5) * 4 + "px"); } };
   const leave = (e) => { const b = e.target.closest ? e.target.closest(".ws-tools button") : null; if (b && !b.contains(e.relatedTarget)) rest(b); };
-  const press = (e) => { const b = btn(e); if (!b || b.closest(".ws-seg")) return; b.classList.remove("rip"); void b.offsetWidth; b.classList.add("rip"); setTimeout(() => b.classList.remove("rip"), 520); };
+  const press = (e) => { const b = btn(e); if (!b || b.closest(".ws-seg")) return; b.classList.remove("rip"); void b.offsetWidth; b.classList.add("rip"); setTimeout(() => b.classList.remove("rip"), 520);
+    const m = metal.get(b); if (!m) return; move(e); m.press();
+    if (e.pointerType !== "mouse") { say("pointermove", e); setTimeout(() => { say("pointerleave", { clientX: -999, clientY: -999 }); rest(b); }, 420); } };   // a tap sends no move by itself
+  const say = (t, e) => document.dispatchEvent(new PointerEvent(t, { clientX: e.clientX, clientY: e.clientY, pointerType: "touch" }));
+  // the silver rims; off at night, without liquid effects, and where the browser has no WebGL
+  const metal = new Map(); let noMetal = typeof AletheiaRing === "undefined";
+  function rims() {
+    const r = root(), want = !noMetal && r && !plain() && !r.classList.contains("night");
+    for (const [b, m] of metal) if (!want || !b.isConnected || !b.contains(m.host)) { try { m.stop(); } catch (e) {} b.classList.remove("has-metal"); metal.delete(b); }
+    if (!want) return;
+    for (const [s, circle] of [[".ic-solve", 0], [".ic-run", 0], [".ws-night-btn", 1]]) { const b = r.querySelector(".ws-tools button" + s); if (!b || metal.has(b) || !b.offsetWidth) continue;
+      try { const m = AletheiaRing.metal(b, !!circle); if (!m) { noMetal = true; return; } metal.set(b, m); b.classList.add("has-metal"); } catch (e) { noMetal = true; b.querySelectorAll(".ws-metal").forEach((x) => x.remove()); return; } }
+  }
   document.addEventListener("pointermove", move, { passive: true }); document.addEventListener("pointerout", leave); document.addEventListener("pointerdown", press);
 
   // ---- plate solve
-  const S = { on: false, shown: false, goal: 0, amt: 0, prev: 0, raf: 0, t0: 0, img: null, src: null, old: "", wait: 0 };
-  const RIB = 20; let box = null, cv, cx, liq, line, head;
+  const S = { on: false, shown: false, t0: 0, end: 0, img: null, old: "", wait: 0, raf: 0, off: null, lv: .3 };
+  let box = null, line, head, secs, logo;
+  const clamp = (x) => Math.min(1, Math.max(0, x));
+  // a calm, speech-like level for the ring: slow phrases with quicker syllables inside
+  const speech = (t) => clamp(.34 + .2 * Math.sin(t * 1.15) * Math.sin(t * .43 + 1) + .2 * Math.abs(Math.sin(t * 2.9 + 1.3 * Math.sin(t * .8))) + .08 * Math.sin(t * 6.1));
   function build() {
     if (box && box.isConnected) return;
-    box = document.createElement("div"); box.className = "ws-solve"; box.setAttribute("role", "status");
-    const w = '<svg viewBox="0 0 200 20" preserveAspectRatio="none"><path d="M0 8Q25 -4 50 8T100 8T150 8T200 8V20H0Z"/></svg>';
-    box.innerHTML = '<canvas></canvas><div class="mid"><div class="ws-orb"><div class="liq">' + w + w + '</div></div><b>Solving</b><span></span></div>';
-    const e = model.get("emblem"); if (e) { const i = new Image(); i.src = e; i.alt = ""; box.querySelector(".ws-orb").appendChild(i); }
-    document.body.appendChild(box); cv = box.querySelector("canvas"); head = box.querySelector("b"); cx = cv.getContext("2d"); liq = box.querySelector(".liq"); line = box.querySelector("span");
+    box = document.createElement("div"); box.className = "ws-solve"; box.setAttribute("role", "status"); box.style.display = "none";
+    box.innerHTML = '<div class="ghost"></div><div class="mid"><div class="ringbox"><div class="rg"></div><i class="logo"></i></div><b>Solving</b><span class="say"></span><small></small></div>';
+    const e = model.get("emblem"); logo = box.querySelector(".logo"); if (e) logo.style.setProperty("--emblem", `url("${e}")`); else logo.style.display = "none";
+    document.body.appendChild(box); head = box.querySelector("b"); line = box.querySelector(".say"); secs = box.querySelector("small");
   }
   const body = () => { const b = q(".aletheia.ws .ws-body.img"); if (!b) return null; const r = b.getBoundingClientRect(); return r.width > 80 && r.height > 80 ? r : null; };
+  const free = () => { const r = root(); return r && !plain() && body() && (r.dataset.win || "image") === "image" && !q(".ws-cw.open"); };
   const viewer = () => { const all = document.querySelectorAll(".aletheia.ws .ws-win .ws-body.img canvas[id^='M']"); return all.length ? all[all.length - 1] : null; };
+  function place() { const r = body(); if (!box || !r) return; Object.assign(box.style, { left: r.x + "px", top: r.y + "px", width: r.width + "px", height: r.height + "px" }); }
+  function ghost() { const g = box && box.querySelector(".ghost"); if (g && S.img) { g.style.backgroundImage = `url("${S.img}")`; g.classList.add("in"); } }
   function show() {
-    const r = body(); if (!S.on || S.shown || plain() || !r || (root().dataset.win || "image") !== "image" || q(".ws-cw.open")) return;
-    build(); S.shown = true; S.src = null; S.goal = 1; S.amt = 0; head.textContent = "Solving"; line.textContent = ""; box.classList.toggle("night", root().classList.contains("night"));
-    box.style.display = "block"; requestAnimationFrame(() => box && box.classList.add("on")); kick();
+    if (!S.on || S.shown || !free()) return;
+    build(); S.shown = true; S.end = 0; head.textContent = "Solving"; line.textContent = ""; box.classList.remove("bye"); const n = root().classList.contains("night"); box.classList.toggle("night", n); S.night = n;
+    box.querySelector(".ghost").classList.remove("in"); place(); ghost(); box.style.display = "block";
+    const rg = box.querySelector(".rg"), fresh = document.createElement("div"); rg.replaceChildren(fresh);
+    try { S.off = AletheiaRing.ring(fresh, { level: () => S.lv, night: n }); } catch (e) { S.off = null; }      // without the ring the emblem alone still says it is working
+    requestAnimationFrame(() => box && box.classList.add("on")); if (!S.raf) S.raf = requestAnimationFrame(frame);
   }
-  function hide() { S.shown = false; S.goal = S.amt = 0; S.src = null; if (S.raf) cancelAnimationFrame(S.raf); S.raf = 0; if (box) { box.classList.remove("on"); box.style.display = "none"; } }
-  function kick() { if (!S.raf) { S.prev = performance.now(); S.raf = requestAnimationFrame(frame); } }
-  function frame(t) {
-    S.raf = 0; const r = body(); if (!S.shown || !r) { if (S.shown) hide(); return; }
-    const dt = Math.min(.05, (t - S.prev) / 1000 || .016); S.prev = t;
-    S.amt = S.goal > S.amt ? Math.min(S.goal, S.amt + dt * 2.2) : Math.max(S.goal, S.amt - dt * 1.7);
-    Object.assign(box.style, { left: r.x + "px", top: r.y + "px", width: r.width + "px", height: r.height + "px" });
-    const k = Math.min(1.5, devicePixelRatio || 1), W = Math.round(r.width * k), H = Math.round(r.height * k);
-    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-    cx.setTransform(k, 0, 0, k, 0, 0); cx.clearRect(0, 0, r.width, r.height);
-    let src = S.src, iw, ih, X, Y, w, h;
-    if (src) { const c = src.getBoundingClientRect(); iw = src.width; ih = src.height; X = c.x - r.x; Y = c.y - r.y; w = c.width; h = c.height; }   // clearing onto the real viewer
-    else { cx.fillStyle = `rgba(11,11,12,${.97 * Math.min(1, S.amt * 2)})`; cx.fillRect(0, 0, r.width, r.height); src = S.img;
-      if (src) { iw = src.naturalWidth; ih = src.naturalHeight; const f = Math.min((r.width - 24) / iw, (r.height - 24) / ih); w = iw * f; h = ih * f; X = (r.width - w) / 2; Y = (r.height - h) / 2; } }
-    if (src && iw && w > 10) { try { for (let x = 0; x < w; x += RIB) {
-      const e = S.goal ? x / w : 1 - x / w, a = Math.max(0, Math.min(1, S.amt * 1.6 - e * .6)), v = a * a * (3 - 2 * a); if (v < .003) continue;
-      const rw = Math.min(RIB, w - x), sw = Math.min(w, rw * (1 + 3.4 * v)), sx = Math.max(0, Math.min(w - sw, x + rw / 2 - sw / 2));
-      cx.drawImage(src, sx * iw / w, 0, sw * iw / w, ih, X + x, Y, rw + .5, h);
-      const g = cx.createLinearGradient(X + x, 0, X + x + rw, 0); g.addColorStop(0, `rgba(255,255,255,${.26 * v})`); g.addColorStop(.18, "rgba(255,255,255,0)");
-      g.addColorStop(.7, `rgba(0,0,0,${.1 * v})`); g.addColorStop(1, `rgba(0,0,0,${.42 * v})`); cx.fillStyle = g; cx.fillRect(X + x, Y, rw, h); } } catch (err) { S.img = null; if (S.src) { hide(); return; } } }
-    if (!S.goal && S.amt <= 0) { hide(); return; }
-    if (S.amt !== S.goal || S.fresh) { S.fresh = false; kick(); }
-  }
+  function hide() { S.shown = false; if (S.raf) cancelAnimationFrame(S.raf); S.raf = 0; if (S.off) { try { S.off(); } catch (e) {} S.off = null; } if (box) { box.classList.remove("on", "bye"); box.style.display = "none"; } }
+  function frame(t) { S.raf = 0; if (!S.shown) return; S.lv = S.end ? clamp(1 - (t - S.end) / 1400) : speech((t - S.t0) / 1000); logo.style.transform = `scale(${1 + .04 * S.lv})`; S.raf = requestAnimationFrame(frame); }
   function solved(ok) {
-    S.on = false; if (!S.shown) return; const fin = () => { if (!S.shown) return; box.classList.remove("on"); S.goal = 0; kick(); };
-    if (!ok) { fin(); return; }
-    liq.style.height = "100%"; const t = performance.now();
+    S.on = false; if (!S.shown) return;
+    const bye = () => { if (!S.shown || S.on) return; S.end = performance.now(); box.classList.add("bye"); const mark = S.end; setTimeout(() => { if (S.end === mark && !S.on) hide(); }, 1250); };
+    if (!ok) { hide(); return; }
+    head.textContent = "Solved"; line.textContent = ""; const t = performance.now();
     (function look() { const v = viewer(); if (S.on || !S.shown) return;      // wait (at most 3 s) for the new viewer to be drawn
-      if (v && v.id !== S.old && v.width > 20) { setTimeout(() => { S.src = v; fin(); }, 180); return; }
-      if (performance.now() - t > 3000) { hide(); return; } setTimeout(look, 80); })();
+      if ((v && v.id !== S.old && v.width > 20) || performance.now() - t > 3000) { setTimeout(bye, 120); return; } setTimeout(look, 80); })();
   }
   model.on("msg:custom", (m) => { if (!m) return;
-    if (m.solve === 1) { const v = viewer(); S.old = v ? v.id : ""; S.on = true; S.t0 = performance.now(); S.img = null; if (S.shown) hide(); clearTimeout(S.wait); S.wait = setTimeout(show, 250); }
-    if (m.preview) { const i = new Image(); i.onload = () => { if (S.on) { S.img = i; S.fresh = true; if (S.shown) kick(); } }; i.src = m.preview; }
+    if (m.solve === 1) { const v = viewer(); S.old = v ? v.id : ""; S.on = true; S.t0 = performance.now(); S.img = null; S.end = 0; if (S.shown) hide(); clearTimeout(S.wait); S.wait = setTimeout(show, 250); }
+    if (m.preview) { if (S.on) { S.img = m.preview; if (S.shown) ghost(); } }
     if (m.solve === 0) { clearTimeout(S.wait); solved(!!m.ok); } });
 
   // ---- three times a second: the drop of the view switch, which light is working, how full the drops are
@@ -308,6 +303,7 @@ function render({ model }) {
     ["CDS", /simbad|vizier|catalogue|survey|cutout|images done|cds/i], ["Nova key", /astrometry\.net \(|sending a reduced|website/i]];
   function beat() {
     const r = root(); if (!r) return;
+    rims(); if (S.shown && !free()) hide(); else if (S.shown && S.night !== r.classList.contains("night")) { hide(); show(); } else if (S.shown) place(); else if (S.on && performance.now() - S.t0 > 400) show();
     const seg = r.querySelector(".ws-seg"), on = seg && (seg.querySelector(".ws-to-" + (r.dataset.view || "live")) || seg.querySelector("button"));
     if (on && on.offsetWidth) { set(seg, "--dx", on.offsetLeft + "px"); set(seg, "--dw", on.offsetWidth + "px"); }
     const txt = [...r.querySelectorAll(".ws-status .al-status, .ws-status .ws-mstatus")].map((e) => e.textContent).join(" ").replace(/\s+/g, " ").trim();
@@ -316,17 +312,25 @@ function render({ model }) {
     const pct = r.querySelector(".ws-status .ws-pct"); let p = pct ? parseFloat(pct.textContent) : 40;
     if (S.shown && S.on) { const s = (performance.now() - S.t0) / 1000; p = /reading/i.test(txt) ? 12 : /looking up|position/i.test(txt) ? 22 : 30 + 62 * (1 - Math.exp(-s / 12));
       if (found) p = 94;
-      liq.style.height = p + "%"; let say = found ? "Marking the known objects in it" : txt.replace(/\s*\(.*$/, "").replace(/\.{2,}$/, "").slice(0, 90);
+      const sc = Math.floor(s) + " s"; if (secs.textContent !== sc) secs.textContent = sc; let say = found ? "Marking the known objects in it" : txt.replace(/\s*\(.*$/, "").replace(/\.{2,}$/, "").slice(0, 90);
       say = say.charAt(0).toUpperCase() + say.slice(1); if (line.textContent !== say) line.textContent = say;
       const h = found ? "Solved" : "Solving"; if (head.textContent !== h) head.textContent = h; }
     set(r, "--p", String(Math.round(p)));
   }
   const timer = setInterval(beat, 320); setTimeout(beat, 60);
   const first = setInterval(() => { const r = root(); if (!r) return; clearInterval(first); if (store("aletheia.plain") === "1") r.classList.add("plain"); beat(); }, 100);
-  window.__aletheiaGlass = { stop() { clearInterval(timer); clearInterval(first); hide(); document.removeEventListener("pointermove", move); document.removeEventListener("pointerout", leave); document.removeEventListener("pointerdown", press); } };
+  window.__aletheiaGlass = { stop() { clearInterval(timer); clearInterval(first); hide(); for (const m of metal.values()) { try { m.stop(); } catch (e) {} } metal.clear(); document.removeEventListener("pointermove", move); document.removeEventListener("pointerout", leave); document.removeEventListener("pointerdown", press); } };
 }
 export default { render };
 """
+
+
+def _ring():
+    """assets/ring.js (the ring and the silver rims); without it the emblem and the glass buttons are used."""
+    try:
+        return (HERE / "assets" / "ring.js").read_text(encoding="utf-8") + "\n"
+    except OSError:
+        return ""
 
 
 def _widget_class():
@@ -335,7 +339,7 @@ def _widget_class():
 
     class Glass(anywidget.AnyWidget):
         """The browser side of the glass finish."""
-        _esm = ESM
+        _esm = _ring() + ESM
         emblem = traitlets.Unicode("").tag(sync=True)
     return Glass
 

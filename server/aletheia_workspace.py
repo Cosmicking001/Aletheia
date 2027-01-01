@@ -116,10 +116,10 @@ CSS = r"""<style>
 .aletheia.ws button:hover { background:linear-gradient(#3B4046,#30343A) !important; color:#fff !important; }
 .aletheia.ws button:active { background:linear-gradient(#24272B,#2C2F34) !important; box-shadow:inset 0 1px 3px rgba(0,0,0,.6) !important; }
 .aletheia.ws button:disabled { opacity:.55; }
-.aletheia.ws button.mod-info, .aletheia.ws button.ws-primary { background:linear-gradient(#F59560,#D9692C) !important;
-  border-color:#9C451C !important; color:#1C1405 !important; font-weight:600 !important;
-  box-shadow:inset 0 1px 0 rgba(255,222,200,.55),0 1px 2px rgba(0,0,0,.5) !important; }
-.aletheia.ws button.mod-info:hover, .aletheia.ws button.ws-primary:hover { background:linear-gradient(#F8A474,#E07436) !important; color:#1C1405 !important; }
+.aletheia.ws button.mod-info, .aletheia.ws button.ws-primary { background:linear-gradient(#646A72,#464B52) !important;
+  border-color:#17191C !important; color:#fff !important; font-weight:600 !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 1px 2px rgba(0,0,0,.5) !important; }
+.aletheia.ws button.mod-info:hover, .aletheia.ws button.ws-primary:hover { background:linear-gradient(#727881,#525860) !important; color:#fff !important; }
 .aletheia.ws button.mod-danger { background:linear-gradient(#5A2A22,#45201A) !important; color:#FFD9CF !important; border-color:#2A0F0B !important; }
 .aletheia.ws.night button { background:linear-gradient(#1E0909,#160606) !important; border-color:#070101 !important; box-shadow:none !important; }
 .aletheia.ws.night button.ws-primary, .aletheia.ws.night button.mod-info { background:linear-gradient(#B84540,#8E3330) !important; color:#0B0303 !important; }
@@ -301,8 +301,9 @@ CSS = r"""<style>
 .aletheia.ws.night label, .aletheia.ws.night .ws-explorer * { color:var(--ink) !important; }
 .aletheia.ws.night .ws-insp .al-muted, .aletheia.ws.night .ws-readout, .aletheia.ws.night .ws-keys { color:var(--ink2) !important; }
 .aletheia.ws.night .al-badge { background:none !important; color:var(--ink) !important; border-color:var(--line2) !important; }
-.aletheia.ws.night .al-svc, .aletheia.ws.night .ws-brand img, .aletheia.ws.night .al-loader img {
-  filter:grayscale(1) sepia(1) hue-rotate(-38deg) saturate(6) brightness(.7); }
+.aletheia.ws.night .al-svc { filter:grayscale(1) sepia(1) hue-rotate(-38deg) saturate(6) brightness(.7); }
+/* the emblem is white: first grey, then red */
+.aletheia.ws.night .ws-brand img, .aletheia.ws.night .al-loader img { filter:brightness(.5) sepia(1) hue-rotate(-50deg) saturate(7) brightness(.95) !important; opacity:1 !important; }
 .aletheia.ws.night .ws-seg button.ws-on, .aletheia.ws.night .ws-seg button.mod-info { background:#2A0B0B !important; color:var(--ink) !important; }
 .aletheia.ws.night [title="Drop images here, or click to choose"] * { color:var(--ink2) !important; }
 .aletheia.ws.night .ws-wtabs button.ws-on, .aletheia.ws.night .ws-step.on { background:var(--sel) !important; }
@@ -354,9 +355,9 @@ CSS = r"""<style>
 .aletheia.ws .ws-tools button:active, .aletheia.ws .ws-acts button:active { transform:translateY(1px);
   box-shadow:inset 0 1px 3px rgba(0,0,0,.55) !important; }
 .aletheia.ws .ws-tools button.ws-primary, .aletheia.ws .ws-acts button.ws-primary {
-  background:linear-gradient(180deg,rgba(255,226,208,.55),rgba(255,190,150,.12) 48%,rgba(0,0,0,0) 52%),linear-gradient(#F08D4C,#D4672B) !important;
-  border-color:rgba(255,190,150,.55) !important; color:#1C1405 !important;
-  box-shadow:inset 0 1px 0 rgba(255,245,220,.7),0 2px 8px rgba(230,124,57,.28) !important; }
+  background:linear-gradient(180deg,#50545A,#2B2E32 52%,#383B40) !important;
+  border-color:rgba(255,255,255,.22) !important; color:#F3F3F3 !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(255,255,255,.2),0 2px 6px rgba(0,0,0,.4) !important; }
 .aletheia.ws .ws-seg { border-radius:8px !important; border:1px solid rgba(255,255,255,.10) !important;
   background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02)),#25282C; }
 .aletheia.ws .ws-seg button { border-radius:0 !important; background:none !important; box-shadow:none !important; border:0 !important; }
