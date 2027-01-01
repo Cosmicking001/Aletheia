@@ -132,6 +132,8 @@ async def main():
                     over = await pg.evaluate("(() => { const e = document.querySelector('.ws-body.img'); return e.scrollHeight - e.clientHeight; })()")
                     check(over <= 6, f"{k} fits the window ({over} px over)")
             fit = await pg.evaluate("(() => { const g = document.querySelector('.ws-go'), n = document.querySelector('.ws-night-btn').getBoundingClientRect(); return [g.scrollWidth - g.clientWidth, n.right - innerWidth, document.documentElement.scrollHeight - innerHeight]; })()")
+            edge = await pg.evaluate("(() => { const a = document.querySelector('.aletheia.ws').getBoundingClientRect(), s = document.querySelector('.ws-status').getBoundingClientRect(); return [a.top, s.bottom - innerHeight]; })()")
+            check(abs(edge[0]) < 1 and abs(edge[1]) < 1, f"the page starts at the top and the status line is whole ({edge})")
             check(max(fit) <= 1, f"toolbar and page do not scroll ({fit})")
             await pg.locator(".ws-sec-picture").first.click()
             await pg.wait_for_timeout(300)

@@ -6,41 +6,36 @@
 var AletheiaLiquid = (() => {
   const FRAG = `precision highp float;
 uniform vec2 o, s; uniform float t, mode, k, seed, tint, dim; uniform vec3 A, B, C;
-vec2 warp(vec2 p){ float T=t+seed;
-  p+=.55*vec2(sin(p.y*1.5+T*.9),cos(p.x*1.3-T*.7)); p+=.30*vec2(sin(p.y*2.7-T*.6),cos(p.x*2.9+T*.8)); return p; }
-vec3 melt(vec2 p, float mixin){                     // flowing chrome with the colour folded into it
-  vec2 q=warp(p); float f=q.x*1.15+q.y*1.55+t*.35;
-  float band=smoothstep(.12,.88,.5+.5*sin(f*2.1)), glint=pow(.5+.5*sin(f*2.1+1.1+.6*sin(q.x*2.+t*.5)),14.);
-  float lum=mix(.20,.90,band);
-  float g=.5+.5*sin(q.x*1.5-q.y*1.2+t*.55+seed);
-  vec3 hue=mix(mix(A,B,smoothstep(0.,.55,g)),C,smoothstep(.5,1.,g));
-  vec3 steel=lum*vec3(.95,.98,1.04), hot=hue*(.38+.86*lum);
-  return mix(steel,hot,mixin)+glint*vec3(.55); }
+// Polished metal seen along an edge, like the silver rim of Run all: even grey with two soft sweeps of light that move
+// slowly round. x runs once round (or along) the edge in radians, so the pattern always closes.
+vec3 metal(float x){ float T=t*.42+seed;
+  float l=.46+.20*sin(x*2.-T)+.10*sin(x*3.+T*.7)+.42*pow(.5+.5*sin(x-T*1.1),10.)+.26*pow(.5+.5*sin(x*2.+T*.8+1.7),16.);
+  return clamp(l,.16,1.)*vec3(.95,.98,1.03); }
+vec3 blend(float g){ return mix(mix(A,B,smoothstep(0.,.5,g)),C,smoothstep(.5,1.,g)); }
 void main(){
   vec2 px=gl_FragCoord.xy-o; vec4 c=vec4(0.);
-  if(mode<1.5){ vec2 u=(px-.5*s)/(.5*min(s.x,s.y)); float aa=2./min(s.x,s.y)*1.3, th=atan(u.y,u.x), r=length(u);
-    if(mode<.5){                                    // a drop: curved surface, the metal turning inside it
-      float R=.86+.035*sin(th*3.+t*1.3+seed)+.025*sin(th*2.-t*.9), x=r/R, z=sqrt(max(0.,1.-x*x));
-      vec3 m=melt(u*(1.15+.75*x*x),tint); m*=.50+.58*z; m+=pow(x,6.)*.30*(.35+.65*smoothstep(-.6,.9,u.y));
-      m+=.95*smoothstep(.34,.0,length((u-vec2(-.30,.36))*vec2(1.,1.35)))*vec3(1.);
-      c=vec4(m*dim,1.)*smoothstep(R+aa,R-aa,r);
-    } else {                                        // the loader: a ring of metal, thick and thin as it runs round
-      float w=.155+.075*sin(th-t*2.6)+.03*sin(th*3.+t*1.7), R=.70+.025*sin(th*2.+t*1.4), n=(r-R)/w, z=sqrt(max(0.,1.-n*n));
-      float h=.5+.5*sin(th+t*1.1); vec3 m=melt(u*1.7+vec2(cos(t*.8),sin(t*.8))*.5,tint*(.72+.28*h));
-      m*=.55+.60*z; m+=.55*pow(max(0.,1.-abs(n+.25)*1.7),3.)*(.5+.5*sin(th*1.-t*2.));
-      c=vec4(m,1.)*smoothstep(w+aa,w-aa,abs(r-R));
+  if(mode<1.5){ vec2 u=(px-.5*s)/k; float R=.5*min(s.x,s.y)/k-.5, r=length(u), th=atan(u.y,u.x), aa=.55/k;   // css pixels, a true circle
+    float w=mode<.5?1.5:2.6, ring=smoothstep(R+aa,R-aa,r)*smoothstep(R-w-aa,R-w+aa,r);
+    vec3 m=metal(th); m*=.82+.34*sqrt(max(0.,1.-pow((r-R+.5*w)/(.5*w),2.)));
+    if(mode<.5){                                     // a bead: metal ring, thin dark gap, then a round glass ball
+      float b=R-w-1.4; vec2 v=u/b; float q=dot(v,v), z=sqrt(max(0.,1.-q)), ball=smoothstep(b+aa,b-aa,r);
+      // the liquid inside: one smooth current that leans and turns, never breaking the round shape
+      float a=t*.35+seed, f=dot(v,vec2(cos(a),sin(a)))*.55+.16*sin(2.2*dot(v,vec2(-sin(a),cos(a)))+t*.6);
+      float g=.5+.5*clamp(f*1.25,-1.,1.); vec3 body=mix(mix(vec3(.50,.54,.60),vec3(.90,.93,.97),g),blend(g),tint);
+      body*=.58+.50*z; body+=.16*pow(max(0.,1.-abs(f)*2.6),4.); body+=.75*smoothstep(.42,.0,length((v-vec2(-.32,.40))*vec2(1.,1.25)));
+      c=vec4(mix(m,m*mix(vec3(1.),blend(.5),.35),tint)*dim,1.)*ring+vec4(body*dim,1.)*ball;
+    } else {                                         // the loader: the same ring, a little wider, with the ring's colours passing through
+      float h=.5+.5*sin(th-t*.9); c=vec4(mix(m,blend(.5+.5*sin(th+t*.5))*(.45+.75*m.x),tint*(.35+.45*h)),1.)*ring;
     }
-  } else if(mode<2.5){                              // the edge of a capsule (k = device pixels per css pixel)
-    float pad=9.*k; vec2 h=.5*s-pad, u=px-.5*s; float R=h.y, d=length(vec2(max(abs(u.x)-(h.x-R),0.),u.y))-R;
-    vec2 p=u/(30.*k); float w=(1.05+.50*sin(p.x*.9+p.y*1.3-t*.9)+.25*sin(p.x*2.1+t*1.2))*k+.35*k, e=abs(d+w);
-    float zone=.5+.5*sin(p.x*.62+sign(u.y)*.9-t*.55); vec3 m=melt(p*vec2(.85,1.1),tint*(.30+.70*zone));
-    m=max(m,.24*mix(vec3(.8,.84,.9),mix(A,C,zone),tint*.8)); m*=.82+.40*sqrt(max(0.,1.-pow(e/w,2.))); float a=smoothstep(w+.6*k,w-.5*k,e);
-    float g=exp(-max(d,0.)/(3.2*k))*.10*tint*(.35+.65*zone)*step(0.,d); vec3 hue=mix(A,C,.5+.5*sin(p.x*.5+t*.4));
-    c=vec4(m,1.)*a+vec4(hue,1.)*g*(1.-a);
-  } else {                                          // the rail between the beads
-    bool up=s.y>s.x; float L=up?s.y:s.x, W=up?s.x:s.y, x=up?px.y:px.x, y=(up?px.x:px.y)-.5*W;
-    vec2 p=vec2(x/(26.*k),y/(5.*k)); vec3 m=melt(p,0.); float w=(.95+.35*sin(p.x*1.1-t*1.4))*k;
-    c=vec4(m,1.)*smoothstep(w+.5*k,w-.5*k,abs(y))*smoothstep(0.,3.*k,x)*smoothstep(0.,3.*k,L-x);
+  } else if(mode<2.5){                               // the edge of a capsule: even width, mostly silver, a tinge of the verdict's colour
+    float pad=9.*k; vec2 h=.5*s-pad, u=px-.5*s; float R=h.y, d=length(vec2(max(abs(u.x)-(h.x-R),0.),u.y))-R, w=.75*k, e=abs(d+w);
+    float x=atan(u.y*h.x/R*.55,u.x); vec3 m=metal(x); m*=.86+.26*sqrt(max(0.,1.-pow(e/w,2.)));
+    float zone=pow(.5+.5*sin(x-t*.25+2.4),2.); m=mix(m,blend(.5+.5*sin(x+t*.2))*(.50+.70*m.x),tint*(.16+.50*zone));
+    float a=smoothstep(w+.5*k,w-.5*k,e), g=exp(-max(d,0.)/(2.6*k))*.07*tint*step(0.,d);
+    c=vec4(m,1.)*a+vec4(B,1.)*g*(1.-a);
+  } else {                                           // the rail: a fine even line with light sliding along it
+    bool up=s.y>s.x; float L=up?s.y:s.x, W=up?s.x:s.y, x=up?px.y:px.x, y=(up?px.x:px.y)-.5*W, w=.9*k;
+    c=vec4(metal(x/(46.*k))*.88,1.)*smoothstep(w+.5*k,w-.5*k,abs(y))*smoothstep(0.,2.*k,x)*smoothstep(0.,2.*k,L-x);
   }
   gl_FragColor=vec4(min(c.rgb,vec3(c.a)),c.a);
 }`;
@@ -67,15 +62,15 @@ void main(){
       const c = document.createElement("canvas"); c.className = "lq"; c.setAttribute("aria-hidden", "true"); el.appendChild(c); el.classList.add("has-lq");
       const cs = getComputedStyle(el), m = kind(el), own = [rgb(cs, "--a"), rgb(cs, "--b"), rgb(cs, "--c")], grey = el.closest(".nv-none");
       const cols = m === 1 ? RING : own[0] && !grey ? own : STEEL, row = el.parentNode;
-      const it = { c, x: c.getContext("2d"), m, cols, tint: m === 3 ? 0 : m === 1 ? .82 : own[0] && !grey ? (m === 2 ? .95 : .88) : 0, dim: row.classList.contains("todo") ? .36 : 1, seed: (Math.abs(el.getBoundingClientRect().left * 7 + el.getBoundingClientRect().top * 3) % 17) };
+      const it = { c, x: c.getContext("2d"), m, cols, tint: m === 3 ? 0 : m === 1 ? .82 : own[0] && !grey ? (m === 2 ? .95 : .88) : 0, dim: row.classList.contains("todo") ? .42 : 1, seed: (Math.abs(el.getBoundingClientRect().left * 7 + el.getBoundingClientRect().top * 3) % 17) };
       seen.set(el, it); if (m === 1) travel(el); if (m === 3) grow(el); return it;
     }
     // the loader runs along the rail from the step before instead of jumping; the rail fills behind it
     const inGrid = (el) => { const a = el.getBoundingClientRect(), g = el.closest(".rc-g").getBoundingClientRect(); return { x: a.left - g.left, y: a.top - g.top, w: g.width, at: performance.now() }; };
     function travel(el) {
       const now = inGrid(el), was = spot; spot = now; if (calm || !was || now.at - was.at > 4e5 || Math.abs(was.w - now.w) > 2) return;
-      const dx = was.x - now.x, dy = was.y - now.y, d = Math.hypot(dx, dy); if (d < 4 || d > 260) return; const along = Math.abs(dx) > Math.abs(dy);
-      el.animate([{ transform: `translate(${dx}px,${dy}px) scale(1)` }, { transform: `translate(${dx * .45}px,${dy * .45}px) scale(${along ? "1.5,.72" : ".72,1.5"})`, offset: .5 }, { transform: "translate(0,0) scale(.94)", offset: .86 }, { transform: "none" }], { duration: 850, easing: "cubic-bezier(.45,.05,.2,1)" });
+      const dx = was.x - now.x, dy = was.y - now.y, d = Math.hypot(dx, dy); if (d < 4 || d > 260) return;
+      el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: "none" }], { duration: 850, easing: "cubic-bezier(.45,.05,.2,1)" });
     }
     function grow(el) {
       const r = el.getBoundingClientRect(), key = r.width > r.height ? "width" : "height", now = { key, v: Math.max(r.width, r.height) }, was = fill; fill = now;

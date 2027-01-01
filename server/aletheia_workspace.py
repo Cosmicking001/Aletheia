@@ -490,6 +490,7 @@ html:has(.aletheia.ws), .aletheia.ws { color-scheme:dark; } .aletheia.ws * { scr
 .aletheia.ws .ws-body.img [id^="V"] label input { margin:0 3px 0 0; vertical-align:-2px; }
 .aletheia.ws .ws-win .ws-body canvas[id^="M"] { max-height:calc(100vh - 334px); } .aletheia.ws .ws-body.img { overflow-x:hidden; }
 .cw-note { box-sizing:border-box; width:0; min-width:100%; font-size:12px; line-height:1.4; color:var(--ink2); padding:8px 16px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lm-Widget:has(.aletheia.ws), .jp-Cell-outputWrapper:has(.aletheia.ws), .jp-Cell:has(.aletheia.ws), body:has(.aletheia.ws), #rendered_cells:has(.aletheia.ws) { padding:0 !important; margin:0 !important; border:0 !important; }
 /* the circle window: the same buttons as your picture, one process at a time */
 .aletheia.ws .ws-cw .ws-secs { display:flex !important; } .aletheia.ws .ws-cw.min .ws-secs { display:none !important; }
 .aletheia.ws .ws-cw-left { overflow-x:hidden; } .aletheia.ws .ws-cw-left canvas[id^="M"] { max-height:calc(100vh - 356px); width:auto; max-width:100%; border-radius:8px !important; }

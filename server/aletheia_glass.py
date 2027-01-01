@@ -227,16 +227,17 @@ ON button.glint::after { animation:wsSilver 5s linear 1; }
 .rt { cursor:default; } .rt-h { font-size:13px; color:#B4B9BF; } .rt-b { font:600 13px/1.35 "Aletheia Sans","Segoe UI",sans-serif; color:#fff; font-variant-numeric:tabular-nums; } .rt-n { font-size:13px; line-height:1.45; color:#A7ACB2; overflow-wrap:anywhere; }
 .rt[data-go]:not([data-go=""]) { cursor:pointer; }
 /* the drops: still metal here, living metal painted over it by assets/liquid.js */
-.rt > i { position:relative; z-index:1; justify-self:center; align-self:center; width:18px; height:18px; border-radius:50%; background:radial-gradient(circle at 34% 28%,#fff,#c3c9d2 38%,#6d7582 78%,#aab1bc); }
+.rt > i { position:relative; z-index:1; justify-self:center; align-self:center; width:20px; height:20px; border-radius:50%; background:radial-gradient(circle at 34% 28%,#fff,#c3c9d2 38%,#6d7582 78%,#aab1bc); }
 .rt.look { --n:255,196,112; --a:255,110,90; --b:255,176,80; --c:255,226,150; } .rt.look > i, .rt.nv-known > i, .rt.nv-maybe > i, .rt.nv-new > i { background:radial-gradient(circle at 34% 28%,#fff,rgb(var(--n)) 45%,rgb(var(--a)) 90%); }
 .rt.look .rt-b, .rt.nv-known .rt-b, .rt.nv-maybe .rt-b, .rt.nv-new .rt-b { color:rgb(var(--n)); }
-.rt.todo > i { width:12px; height:12px; background:#3a3f46; } .rt.todo .rt-h, .rt.todo .rt-b { color:#7C838C; font-weight:400; }
-.rt.on > i { width:28px; height:28px; margin:-5px; background:conic-gradient(#ff5c9e,#7561ff,#479eff,#ff5c9e); -webkit-mask:radial-gradient(closest-side,transparent 56%,#000 62%); mask:radial-gradient(closest-side,transparent 56%,#000 62%); animation:wsTurn 1.8s linear infinite; }
+.rt.todo > i { width:14px; height:14px; background:#3a3f46; } .rt.todo .rt-h, .rt.todo .rt-b { color:#7C838C; font-weight:400; }
+.rt.on > i { width:26px; height:26px; margin:-3px; background:conic-gradient(#ff5c9e,#7561ff,#479eff,#ff5c9e); -webkit-mask:radial-gradient(closest-side,transparent 56%,#000 62%); mask:radial-gradient(closest-side,transparent 56%,#000 62%); animation:wsTurn 1.8s linear infinite; }
 .has-lq { background:none !important; animation:none !important; -webkit-mask:none !important; mask:none !important; } .aletheia.ws.ws canvas.lq.lq { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; max-width:none !important; max-height:none !important; margin:0 !important; border-radius:0 !important; display:block !important; pointer-events:none; }
 @keyframes wsTurn { to { transform:rotate(360deg); } }
 /* no living metal (night, effects off, no WebGL): a thin line and small still beads */
 .aletheia.ws:not([data-run="line"]) .rc-g > u:not(.has-lq) { clip-path:inset(4px 0 round 1px); } .aletheia.ws[data-run="line"] .rc-g > u:not(.has-lq) { clip-path:inset(0 4px round 1px); } .aletheia.ws.night .rt:not(.on) > i, .aletheia.ws.night .nv > i { transform:scale(.62); }
 .aletheia.ws.night .rt.on > i { background:#D9534D !important; }
+.aletheia.ws .rt > i.has-lq { background:#0c0c0d !important; }      /* the rail stops at the ring */
 /* rail (across) */
 .aletheia.ws:not([data-run="line"]) .rc-g { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); padding-bottom:58px; }
 .aletheia.ws:not([data-run="line"]) .rc-g::before { top:14px; left:6.25%; right:6.25%; height:2px; } .aletheia.ws:not([data-run="line"]) .rc-g > u { top:10px; left:6.25%; height:10px; width:calc(87.5% * var(--f)); }
