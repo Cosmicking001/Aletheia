@@ -279,8 +279,12 @@ async def main():
             # Session 49: the metal really flows, in the capsule, its drop, the beads and the rail
             await pg.locator(".ws-sec-run").first.click()
             await pg.wait_for_timeout(600)
-            snap = """(() => Object.fromEntries([["edge", ".ws-insp .nv > canvas.lq"], ["drop", ".nv > i > canvas.lq"], ["bead", ".ws-body .rt > i > canvas.lq"], ["rail", ".ws-body .rc-g > u > canvas.lq"]].map(([n, s]) => {
+            snap = """(() => Object.fromEntries([["drop", ".nv > i > canvas.lq"], ["bead", ".ws-body .rt > i > canvas.lq"], ["rail", ".ws-body .rc-g > u > canvas.lq"]].map(([n, s]) => {
                 const c = document.querySelector(s); if (!c || !c.width) return [n, null]; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let v = 0; for (let i = 0; i < d.length; i += 4) v += d[i + 3] ? d[i] * ((i % 97) + 1) : 0; return [n, v]; })))()"""
+            edge = pg.locator(".ws-insp .nv").first
+            first = await edge.screenshot()
+            await pg.wait_for_timeout(1200)
+            check(await pg.locator(".ws-insp .nv.has-metal").count() == 1 and first != await edge.screenshot(), "the verdict's metal edge flows")
             one = await pg.evaluate(snap)
             await pg.wait_for_timeout(900)
             two = await pg.evaluate(snap)

@@ -227,15 +227,15 @@ ON button.glint::after { animation:wsSilver 5s linear 1; }
 .rt { cursor:default; } .rt-h { font-size:13px; color:#B4B9BF; } .rt-b { font:600 13px/1.35 "Aletheia Sans","Segoe UI",sans-serif; color:#fff; font-variant-numeric:tabular-nums; } .rt-n { font-size:13px; line-height:1.45; color:#A7ACB2; overflow-wrap:anywhere; }
 .rt[data-go]:not([data-go=""]) { cursor:pointer; }
 /* the drops: still metal here, living metal painted over it by assets/liquid.js */
-.rt > i { position:relative; z-index:1; justify-self:center; align-self:center; width:20px; height:20px; border-radius:50%; background:radial-gradient(circle at 34% 28%,#fff,#c3c9d2 38%,#6d7582 78%,#aab1bc); }
+.rt > i { position:relative; z-index:1; justify-self:center; align-self:center; width:12px; height:12px; border-radius:50%; background:radial-gradient(circle at 34% 28%,#fff,#c3c9d2 38%,#6d7582 78%,#aab1bc); }
 .rt.look { --n:255,196,112; --a:255,110,90; --b:255,176,80; --c:255,226,150; } .rt.look > i, .rt.nv-known > i, .rt.nv-maybe > i, .rt.nv-new > i { background:radial-gradient(circle at 34% 28%,#fff,rgb(var(--n)) 45%,rgb(var(--a)) 90%); }
 .rt.look .rt-b, .rt.nv-known .rt-b, .rt.nv-maybe .rt-b, .rt.nv-new .rt-b { color:rgb(var(--n)); }
-.rt.todo > i { width:14px; height:14px; background:#3a3f46; } .rt.todo .rt-h, .rt.todo .rt-b { color:#7C838C; font-weight:400; }
-.rt.on > i { width:26px; height:26px; margin:-3px; background:conic-gradient(#ff5c9e,#7561ff,#479eff,#ff5c9e); -webkit-mask:radial-gradient(closest-side,transparent 56%,#000 62%); mask:radial-gradient(closest-side,transparent 56%,#000 62%); animation:wsTurn 1.8s linear infinite; }
+.rt.todo > i { width:9px; height:9px; background:#3a3f46; } .rt.todo .rt-h, .rt.todo .rt-b { color:#7C838C; font-weight:400; }
+.rt.on > i { width:18px; height:18px; margin:-3px; background:conic-gradient(#ff5c9e,#7561ff,#479eff,#ff5c9e); -webkit-mask:radial-gradient(closest-side,transparent 56%,#000 62%); mask:radial-gradient(closest-side,transparent 56%,#000 62%); animation:wsTurn 1.8s linear infinite; }
 .has-lq { background:none !important; animation:none !important; -webkit-mask:none !important; mask:none !important; } .aletheia.ws.ws canvas.lq.lq { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; max-width:none !important; max-height:none !important; margin:0 !important; border-radius:0 !important; display:block !important; pointer-events:none; }
 @keyframes wsTurn { to { transform:rotate(360deg); } }
 /* no living metal (night, effects off, no WebGL): a thin line and small still beads */
-.aletheia.ws:not([data-run="line"]) .rc-g > u:not(.has-lq) { clip-path:inset(4px 0 round 1px); } .aletheia.ws[data-run="line"] .rc-g > u:not(.has-lq) { clip-path:inset(0 4px round 1px); } .aletheia.ws.night .rt:not(.on) > i, .aletheia.ws.night .nv > i { transform:scale(.62); }
+.aletheia.ws:not([data-run="line"]) .rc-g > u:not(.has-lq) { clip-path:inset(4px 0 round 1px); } .aletheia.ws[data-run="line"] .rc-g > u:not(.has-lq) { clip-path:inset(0 4px round 1px); } .aletheia.ws.night .rt:not(.on) > i, .aletheia.ws.night .nv > i { transform:scale(.8); }
 .aletheia.ws.night .rt.on > i { background:#D9534D !important; }
 .aletheia.ws .rt > i.has-lq { background:#0c0c0d !important; }      /* the rail stops at the ring */
 /* rail (across) */
@@ -253,9 +253,13 @@ ON button.glint::after { animation:wsSilver 5s linear 1; }
 /* ---- Session 49: the verdict, a slim liquid metal capsule in the voice ring's colours ---- */
 .aletheia.ws .al-card.nvw { margin:12px 14px 2px !important; padding:0 !important; border:0 !important; background:none !important; box-shadow:none !important; animation:none; }
 .nv { position:relative; isolation:isolate; display:flex; align-items:center; gap:12px; min-height:48px; box-sizing:border-box; padding:6px 20px 7px 14px; border-radius:24px; background:linear-gradient(180deg,#2c3035,#17191b 55%,#222528) !important; }
-.nv:not(.has-lq)::before { content:""; position:absolute; inset:0; border-radius:inherit; padding:1.6px; pointer-events:none; background:linear-gradient(100deg,rgb(var(--a)),#7c8490 22%,#e4e8ee 38%,#6f7783 55%,#f5f7fa 72%,rgb(var(--c))); -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); }
-.aletheia.ws.ws .nv > canvas.lq.lq { inset:-9px auto auto -9px !important; width:calc(100% + 18px) !important; height:calc(100% + 18px) !important; z-index:1; }
-.nv > i { position:relative; flex:none; width:22px; height:22px; border-radius:50%; background:radial-gradient(circle at 34% 28%,#fff,rgb(var(--n)) 46%,rgb(var(--a)) 92%); }
+.nv::before, .nv::after { content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); }
+.nv::before { z-index:-1; padding:1.6px; background:linear-gradient(100deg,#f5f7fa,#7c8490 18%,#e4e8ee 34%,#6f7783 52%,#f5f7fa 68%,#8a929e 84%,#eef1f5); }
+.nv.has-metal::before { display:none; } .nv .ws-metal { z-index:-1; border-radius:24px; }
+/* the verdict's colour lies over the flowing metal: strongest at the two ends, silver between, drifting slowly */
+.nv::after { padding:2px; mix-blend-mode:hard-light; background:linear-gradient(100deg,rgba(var(--a),.95),rgba(var(--b),.8) 16%,rgba(var(--a),.95) 33%,transparent 46% 55%,rgba(var(--c),.95) 67%,rgba(var(--b),.8) 83%,rgba(var(--c),.95)) 0 0/150% 100%; animation:nvDrift 11s ease-in-out infinite alternate; }
+@keyframes nvDrift { to { background-position:100% 0; } } .nv.nv-none::after { display:none; }
+.nv > i { position:relative; flex:none; width:13px; height:13px; border-radius:50%; background:radial-gradient(circle at 34% 28%,#fff,rgb(var(--n)) 46%,rgb(var(--a)) 92%); }
 .nv > div { min-width:0; } .nv-k { display:block; font:500 12px/1.35 "Aletheia Sans","Segoe UI",sans-serif; color:rgb(var(--n)); } .nv b { display:block; font:600 15px/1.3 "Aletheia Sans","Segoe UI",sans-serif; color:#fff; overflow-wrap:anywhere; }
 .nv-s { margin:9px 4px 0 14px; font-size:13px; line-height:1.5; color:#C9CDD2; }
 .aletheia.ws .al-card.gc { margin:9px 14px 0 !important; padding:12px 15px 13px !important; border:0 !important; border-radius:14px !important; font-size:13px !important; overflow-wrap:anywhere;
@@ -333,7 +337,7 @@ function render({ model }) {
     const r = root(), want = !noMetal && r && !plain() && !r.classList.contains("night");
     for (const [b, m] of metal) if (!want || !b.isConnected || !b.contains(m.host)) { try { m.stop(); } catch (e) {} b.classList.remove("has-metal"); metal.delete(b); }
     if (!want) return;
-    for (const [s, circle] of [[".ws-tools button.ic-solve", 0], [".ws-tools button.ic-run", 0], [".ws-tools button.ws-night-btn", 1]]) { const b = r.querySelector(s); if (!b || metal.has(b) || !b.offsetWidth) continue;
+    for (const [s, circle] of [[".ws-tools button.ic-solve", 0], [".ws-tools button.ic-run", 0], [".ws-tools button.ws-night-btn", 1], [".ws-insp .nv", 0]]) { const b = r.querySelector(s); if (!b || metal.has(b) || !b.offsetWidth) continue;
       try { const m = AletheiaRing.metal(b, !!circle); if (!m) { noMetal = true; return; } metal.set(b, m); b.classList.add("has-metal"); } catch (e) { noMetal = true; b.querySelectorAll(".ws-metal").forEach((x) => x.remove()); return; } }
   }
   let nextShine = 0, shineAt = 0;                 // Session 49: the slow shine visits one button at a time

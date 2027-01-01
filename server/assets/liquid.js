@@ -1,7 +1,8 @@
 // Liquid metal for Aletheia (Session 49): one small WebGL painter draws every moving metal part of the results with the same
 // shader, so the capsule edge, the drop inside it, the beads, the rail and the travelling loader all flow alike.
+// (the capsule edge itself is the same metal-fx rim as Solve and Run all, see aletheia_glass.py)
 //   AletheiaLiquid.start({ root, off })   root() gives the element to look in; off() is true at night or with effects off
-// It paints into ordinary canvases placed inside:  .nv (edge)  .nv > i (drop)  .rt > i (beads)  .rt.on > i (loader)  .rc-g > u (rail)
+// It paints into ordinary canvases placed inside:  .nv > i (dot)  .rt > i (beads)  .rt.on > i (loader)  .rc-g > u (rail)
 // Without WebGL nothing is added and the still CSS metal underneath is what you see.
 var AletheiaLiquid = (() => {
   const FRAG = `precision highp float;
@@ -15,24 +16,19 @@ vec3 blend(float g){ return mix(mix(A,B,smoothstep(0.,.5,g)),C,smoothstep(.5,1.,
 void main(){
   vec2 px=gl_FragCoord.xy-o; vec4 c=vec4(0.);
   if(mode<1.5){ vec2 u=(px-.5*s)/k; float R=.5*min(s.x,s.y)/k-.5, r=length(u), th=atan(u.y,u.x), aa=.55/k;   // css pixels, a true circle
-    float w=mode<.5?1.5:2.6, ring=smoothstep(R+aa,R-aa,r)*smoothstep(R-w-aa,R-w+aa,r);
+    float w=mode<.5?1.35:2.1, ring=smoothstep(R+aa,R-aa,r)*smoothstep(R-w-aa,R-w+aa,r);
     vec3 m=metal(th); m*=.82+.34*sqrt(max(0.,1.-pow((r-R+.5*w)/(.5*w),2.)));
     if(mode<.5){                                     // a bead: metal ring, thin dark gap, then a round glass ball
-      float b=R-w-1.4; vec2 v=u/b; float q=dot(v,v), z=sqrt(max(0.,1.-q)), ball=smoothstep(b+aa,b-aa,r);
+      float b=R-w-.95; vec2 v=u/b; float q=dot(v,v), z=sqrt(max(0.,1.-q)), ball=smoothstep(b+aa,b-aa,r);
       // the liquid inside: one smooth current that leans and turns, never breaking the round shape
       float a=t*.35+seed, f=dot(v,vec2(cos(a),sin(a)))*.55+.16*sin(2.2*dot(v,vec2(-sin(a),cos(a)))+t*.6);
       float g=.5+.5*clamp(f*1.25,-1.,1.); vec3 body=mix(mix(vec3(.50,.54,.60),vec3(.90,.93,.97),g),blend(g),tint);
       body*=.58+.50*z; body+=.16*pow(max(0.,1.-abs(f)*2.6),4.); body+=.75*smoothstep(.42,.0,length((v-vec2(-.32,.40))*vec2(1.,1.25)));
       c=vec4(mix(m,m*mix(vec3(1.),blend(.5),.35),tint)*dim,1.)*ring+vec4(body*dim,1.)*ball;
-    } else {                                         // the loader: the same ring, a little wider, with the ring's colours passing through
-      float h=.5+.5*sin(th-t*.9); c=vec4(mix(m,blend(.5+.5*sin(th+t*.5))*(.45+.75*m.x),tint*(.35+.45*h)),1.)*ring;
+    } else {                                         // the loader: metal running round the ring, one turn in 1.5 s, a tail behind its bright head
+      float run=fract((th+t*4.19)/6.2832), tail=pow(run,1.15), head=smoothstep(.90,.985,run)*(1.-smoothstep(.985,1.,run));
+      vec3 hue=blend(clamp(run*1.25-.25,0.,1.)), base=m*.30; c=vec4(mix(base,hue*(.55+.55*m.x),tail)+head*vec3(.65),1.)*ring;
     }
-  } else if(mode<2.5){                               // the edge of a capsule: even width, mostly silver, a tinge of the verdict's colour
-    float pad=9.*k; vec2 h=.5*s-pad, u=px-.5*s; float R=h.y, d=length(vec2(max(abs(u.x)-(h.x-R),0.),u.y))-R, w=.75*k, e=abs(d+w);
-    float x=atan(u.y*h.x/R*.55,u.x); vec3 m=metal(x); m*=.86+.26*sqrt(max(0.,1.-pow(e/w,2.)));
-    float zone=pow(.5+.5*sin(x-t*.25+2.4),2.); m=mix(m,blend(.5+.5*sin(x+t*.2))*(.50+.70*m.x),tint*(.16+.50*zone));
-    float a=smoothstep(w+.5*k,w-.5*k,e), g=exp(-max(d,0.)/(2.6*k))*.07*tint*step(0.,d);
-    c=vec4(m,1.)*a+vec4(B,1.)*g*(1.-a);
   } else {                                           // the rail: a fine even line with light sliding along it
     bool up=s.y>s.x; float L=up?s.y:s.x, W=up?s.x:s.y, x=up?px.y:px.x, y=(up?px.x:px.y)-.5*W, w=.9*k;
     c=vec4(metal(x/(46.*k))*.88,1.)*smoothstep(w+.5*k,w-.5*k,abs(y))*smoothstep(0.,2.*k,x)*smoothstep(0.,2.*k,L-x);
@@ -56,13 +52,13 @@ void main(){
     sheet.addEventListener("webglcontextlost", (e) => { e.preventDefault(); stop(); });
     const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
     function kind(el) {
-      if (el.matches(".nv")) return 2; if (el.matches(".rc-g > u")) return 3; return el.parentNode.classList.contains("on") ? 1 : 0;
+      if (el.matches(".rc-g > u")) return 3; return el.parentNode.classList.contains("on") ? 1 : 0;
     }
     function adopt(el) {                             // give a new element its canvas and read its colours once
       const c = document.createElement("canvas"); c.className = "lq"; c.setAttribute("aria-hidden", "true"); el.appendChild(c); el.classList.add("has-lq");
       const cs = getComputedStyle(el), m = kind(el), own = [rgb(cs, "--a"), rgb(cs, "--b"), rgb(cs, "--c")], grey = el.closest(".nv-none");
       const cols = m === 1 ? RING : own[0] && !grey ? own : STEEL, row = el.parentNode;
-      const it = { c, x: c.getContext("2d"), m, cols, tint: m === 3 ? 0 : m === 1 ? .82 : own[0] && !grey ? (m === 2 ? .95 : .88) : 0, dim: row.classList.contains("todo") ? .42 : 1, seed: (Math.abs(el.getBoundingClientRect().left * 7 + el.getBoundingClientRect().top * 3) % 17) };
+      const it = { c, x: c.getContext("2d"), m, cols, tint: m === 3 ? 0 : m === 1 ? .82 : own[0] && !grey ? .92 : 0, dim: row.classList.contains("todo") ? .42 : 1, seed: (Math.abs(el.getBoundingClientRect().left * 7 + el.getBoundingClientRect().top * 3) % 17) };
       seen.set(el, it); if (m === 1) travel(el); if (m === 3) grow(el); return it;
     }
     // the loader runs along the rail from the step before instead of jumping; the rail fills behind it
@@ -80,7 +76,7 @@ void main(){
       if (!live) return; raf = requestAnimationFrame(frame);
       const dt = now - last; if (slow > 20 ? dt < 30 : dt < 14) return; slow = Math.max(0, Math.min(40, slow + (dt > 26 && dt < 200 ? 1 : -.25))); last = now;
       const r = root(); if (!r) return;
-      const els = r.querySelectorAll(".nv, .nv > i, .rt > i, .rc-g > u"); if (!els.length) return;
+      const els = r.querySelectorAll(".nv > i, .rt > i, .rc-g > u"); if (!els.length) return;
       if (off()) { els.forEach((el) => { const it = seen.get(el); if (it) { it.c.remove(); el.classList.remove("has-lq"); seen.delete(el); } }); return; }
       const k = Math.min(2.5, window.devicePixelRatio || 1), jobs = []; let x = 0, y = 0, row = 0;
       for (const el of els) {
