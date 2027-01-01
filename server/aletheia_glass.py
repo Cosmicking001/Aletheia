@@ -192,6 +192,13 @@ ON .ws-status .al-loader img { position:absolute; inset:3px; width:16px !importa
 .ws-solve b { font-size:20px; font-weight:600; } .ws-solve .say { font-size:13.5px; color:#D6DADE; max-width:560px; min-height:20px; margin-top:4px; }
 .ws-solve small { font-size:13px; color:#A5ABB2; margin-top:3px; font-variant-numeric:tabular-nums; }
 
+/* ---- a short notice under the toolbar ---- */
+.ws-notice { position:fixed; z-index:400; left:50%; top:92px; transform:translate(-50%,-12px); max-width:min(640px,90vw); padding:11px 20px; border-radius:22px;
+  font:500 13.5px "Aletheia Sora","Segoe UI",system-ui,sans-serif; color:#F3F3F3; background:#30343A; box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 8px 26px rgba(0,0,0,.6);
+  opacity:0; visibility:hidden; pointer-events:none; transition:opacity .2s,transform .35s cubic-bezier(.3,1.4,.4,1),visibility 0s .35s; }
+.ws-notice.on { opacity:1; visibility:visible; transform:translate(-50%,0); transition-delay:0s; }
+.ws-notice.night { background:#2A0B0B; color:#D9534D; box-shadow:0 0 0 1px #6E2622; }
+
 /* ---- night: dim red only, no white shine ---- */
 .aletheia.ws.night .ws-tools button { background:#1F0909 !important; color:#D9534D !important; box-shadow:inset 0 1px 0 rgba(217,83,77,.45),inset 0 -1px 0 rgba(217,83,77,.2) !important; }
 .aletheia.ws.night .ws-tools button.ws-primary, .aletheia.ws.night .ws-tools button.mod-danger { background:#8E3330 !important;
@@ -293,9 +300,14 @@ function render({ model }) {
       if ((v && v.id !== S.old && v.width > 20) || performance.now() - t > 3000) { setTimeout(bye, 120); return; } setTimeout(look, 80); })();
   }
   model.on("msg:custom", (m) => { if (!m) return;
-    if (m.solve === 1) { const v = viewer(); S.old = v ? v.id : ""; S.on = true; S.t0 = performance.now(); S.img = null; S.end = 0; if (S.shown) hide(); clearTimeout(S.wait); S.wait = setTimeout(show, 250); }
+    if (m.notice) { let n = q(".ws-notice"); if (!n) { n = document.createElement("div"); n.className = "ws-notice"; n.setAttribute("role", "status"); document.body.appendChild(n); }
+      n.textContent = m.notice; n.classList.toggle("night", !!root() && root().classList.contains("night")); void n.offsetWidth; n.classList.add("on"); clearTimeout(S.nt); S.nt = setTimeout(() => n.classList.remove("on"), 5200); }
+    if (m.queue || m.solve === 1) { const n = q(".ws-notice"); if (n) n.classList.remove("on"); }
+    if (m.queue) { S.on = true; S.queued = true; S.t0 = performance.now(); S.img = null; S.end = 0; clearTimeout(S.wait); if (S.shown) hide(); show(); }      // the earlier job is being stopped first
+    if (m.solve === 1 && S.queued && S.shown) { S.queued = false; const v = viewer(); S.old = v ? v.id : ""; S.on = true; S.t0 = performance.now(); S.img = null; }
+    else if (m.solve === 1) { S.queued = false; const v = viewer(); S.old = v ? v.id : ""; S.on = true; S.t0 = performance.now(); S.img = null; S.end = 0; if (S.shown) hide(); clearTimeout(S.wait); S.wait = setTimeout(show, 250); }
     if (m.preview) { if (S.on) { S.img = m.preview; if (S.shown) ghost(); } }
-    if (m.solve === 0) { clearTimeout(S.wait); solved(!!m.ok); } });
+    if (m.solve === 0) { S.queued = false; clearTimeout(S.wait); solved(!!m.ok); } });
 
   // ---- three times a second: the drop of the view switch, which light is working, how full the drops are
   const set = (el, k, v) => { if (el && el.style.getPropertyValue(k) !== v) el.style.setProperty(k, v); };
@@ -353,6 +365,10 @@ def install(ui, base):
     def hook(event, *a):
         if event == "start":
             w.send({"solve": 1})
+        elif event == "queue":
+            w.send({"queue": 1})
+        elif event == "notice":
+            w.send({"notice": str(a[0])})
         elif event == "preview":
             w.send({"preview": preview_uri(*a)})
         else:

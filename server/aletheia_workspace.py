@@ -11,6 +11,8 @@ Every button here is the app's own button (so every handler, every disabled stat
 keeps working); this module only places them, names them shortly, gives them icons and a new skin. The
 menus and keyboard shortcuts press the same buttons. Night mode turns the whole screen, images included, red.
 """
+import base64
+import io
 import json
 import re
 from pathlib import Path
@@ -266,6 +268,11 @@ CSS = r"""<style>
 .aletheia.ws .ws-body [id^="V"] { flex-wrap:wrap; max-width:100%; }
 .aletheia.ws .ws-body [id^="V"] > div:first-child { max-width:100%; min-width:0; }
 .aletheia.ws .ws-body canvas { max-width:100%; height:auto; }
+.aletheia.ws .ws-body.is-next > *:not(.ws-next) { display:none !important; }
+.aletheia.ws .ws-body:not(.is-next) > .ws-next { display:none !important; }
+.ws-next img { display:block; max-width:100%; max-height:calc(100vh - 230px); width:auto; }
+.ws-nextsay { font:13.5px var(--wui); color:var(--ink2); margin:2px 0 10px; } .ws-nextsay b { color:var(--ink); font-weight:600; }
+.aletheia.ws.night .ws-next img { filter:grayscale(1) sepia(1) hue-rotate(-38deg) saturate(6) brightness(.5); }
 .aletheia.ws .ws-body [id^="V"] label { font-size:13px; color:var(--ink2); }
 /* the central-star window in the workspace palette */
 .aletheia.ws .al-sc-modal { background:var(--pane) !important; border:1px solid var(--line2) !important; border-radius:4px;
@@ -702,7 +709,10 @@ def apply(ui, base, extra_panels=()):
                      layout=lay(gap="8px", align_items="center", display="none"))
     cmp_bar.add_class("ws-cmpbar")
     ui._ws_cmp_bar = cmp_bar
-    img_body = W.VBox([ui.mine_all_out, ui.mine_meas_out, cmp_bar, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out])
+    # Session 47: the chosen picture while it is not solved yet (the solved one and its results stay behind it)
+    nxt = W.HTML()
+    nxt.add_class("ws-next")
+    img_body = W.VBox([nxt, ui.mine_all_out, ui.mine_meas_out, cmp_bar, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out])
     img_body.add_class("ws-body")
     field_body = W.VBox([ui.table, ui.info, ui.live, ui.grid, ui.inspect])
     field_body.add_class("ws-body")
@@ -726,6 +736,8 @@ def apply(ui, base, extra_panels=()):
     for w, b, k in ((ui.live, ui.live_btn, "live"), (ui.grid, ui.grid_btn, "grid"), (ui.inspect, ui.insp_btn, "inspect")):
         w.add_class(f"ws-v-{k}")
         b.add_class(f"ws-to-{k}")
+
+    ui._next_view = _next_viewer(ui, base, nxt, img_body)
 
     def show_win(which):
         chrome.send({"win": "image" if which == "image" else "field"})
@@ -1090,6 +1102,58 @@ def _tidy_widget(w, ch):
         w.value = t
 
 
+def _next_viewer(ui, base, box, body):
+    """Session 47: shows a chosen picture that is not solved yet, at once. The reading happens beside everything else."""
+    import threading
+    state = {"want": None}
+
+    def picture(path):
+        import aletheia_upload as up
+        if path.suffix.lower() in (".jpg", ".jpeg", ".png"):
+            from PIL import Image
+            Image.MAX_IMAGE_PIXELS = None
+            im = Image.open(path)
+            im.draft("RGB", (1400, 1400))
+            im = im.convert("RGB")
+            im.thumbnail((1400, 1400))
+            buf = io.BytesIO()
+            im.save(buf, format="JPEG", quality=85)
+            return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+        import aletheia_glass as glass
+        grey, rgb, _h = up.read_image(path)
+        f = max(1, max(grey.shape) // 1400)
+        return glass.preview_uri(up.reduce(grey, f), up.reduce(rgb, f).clip(0, 255).astype("uint8") if rgb is not None else None, 1400)
+
+    def view(name, path, solved):
+        key = (name, str(path) if path else None)
+        if state["want"] == key:
+            _title(ui)
+            return
+        state["want"] = key
+        _title(ui)
+        if path is None:                       # solved (or nothing chosen): the real viewer
+            body.remove_class("is-next")
+            box.value = ""
+            return
+        say = "Not solved yet. Press <b>Solve</b>, or <b>Run all</b> for every step."
+        if solved:
+            say += f" The results on the right belong to {app_mod._esc(solved)}."
+        box.value = f"<div class='ws-nextsay'>{say}</div>"
+        body.add_class("is-next")
+
+        def work():
+            try:
+                uri = picture(path)
+            except Exception as exc:
+                uri, err = None, " ".join(str(exc).split())[:160]
+            if state["want"] != key:           # another picture was chosen meanwhile
+                return
+            box.value = (f"<div class='ws-nextsay'>{say}</div>" + (f"<img src='{uri}' alt='{app_mod._esc(name)}'>" if uri else
+                         f"<div class='ws-nextsay'>This picture could not be shown: {app_mod._esc(err)}</div>"))
+        threading.Thread(target=work, daemon=True, name="aletheia-next-picture").start()
+    return view
+
+
 def _title(ui):
     t = getattr(ui, "_ws_title", None)
     if t is None:
@@ -1100,6 +1164,8 @@ def _title(ui):
         if name:
             bits.append(f"<b>{app_mod._esc(name)}</b>")
         sol = getattr(ui, "mine_sol", None)
+        if sol is not None and Path(str(sol["path"])).name != Path(name).name:
+            sol = None                       # Session 47: another picture is chosen now
         if sol is not None:
             try:
                 from astropy.wcs.utils import proj_plane_pixel_scales

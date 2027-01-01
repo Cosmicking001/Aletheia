@@ -1070,6 +1070,9 @@ class AletheiaApp:
         self.mine_stop = W.Button(description="Stop", button_style="danger", layout=lay(width="80px", display="none"),
                                   tooltip="Stop the plate solve now")
         self._stop_req, self._poll_ctx, self._in_job, self._in_poll = False, None, False, False
+        import threading as _th      # Session 47: one job at a time, and the one that waits for it
+        self._next_lock, self._next, self._worker_on, self._worker_files = _th.Lock(), None, False, []
+        self._worker_name, self._job_live, self._job_id, self._job_word = "", False, 0, "Running"
         self._poll_off, self._kept_threads = False, []
         self.mine_hint = W.Text(placeholder="Optional: rough position (object name or RA Dec) makes solving faster",
                                 layout=lay(width="420px"),
@@ -1334,6 +1337,7 @@ class AletheiaApp:
             def go(*a, **k):
                 self._threaded(lambda: fn(*a, **k), name)()
             return go
+        self.mine_files.observe(self._picture_state, names="value")      # Session 47
         self.callbacks = {"aletheia.pick": queued(self._logged(self._mine_picked, "your image: click"), "Analyse click"),
                           "aletheia.chunk": self._logged(self._mine_chunk, "your image: upload"),
                           "aletheia.circle": in_thread(self._logged(self._mine_circle, "your image: circle"), "circle")}
@@ -1570,25 +1574,30 @@ class AletheiaApp:
             self.status.value = "&nbsp;Checking catalogues and downloading surveys at the same time..."
             self.cache, self.settings, self.active, self.gaia, self._last = {}, {}, None, None, None
             self.status.value = "&nbsp;Asking CDS which surveys cover this position..."
-            self.covered = pn.covering_ids(coord, self.fov / 60.0 / 2, self.coverage_lister)
+            self.covered = up.waited(lambda: pn.covering_ids(coord, self.fov / 60.0 / 2, self.coverage_lister), 300, "CDS survey list")
+            job = self._job_id
+            prog = lambda *a: self._progress(*a) if self._job_id == job else None   # a stopped job no longer draws
             self._set_progress(10, "survey footprints checked")
             self.panel = {}
             wanted = self._wanted_keys()
-            with ThreadPoolExecutor(max_workers=2) as pool:
+            pool = ThreadPoolExecutor(max_workers=2)
+            try:
                 fa = pool.submit(analyse, self.pos.value, size, self.own, zone)
                 todo = [x for x in self.registry if x["key"] in wanted]
-                self.panel.update(pn.fetch_panel_parallel(coord, self.fov, todo, 400, self.fetcher,
-                                                          self.workers, self._progress))
+                self.panel.update(up.waited(lambda: pn.fetch_panel_parallel(coord, self.fov, todo, 400, self.fetcher,
+                                                                            self.workers, prog), 900, "survey images"))
                 # Session 44: a survey that failed to download (a busy server, a slow answer) is tried once more
                 # before anything is called "not covered"
                 again = [x for x in todo if str(self.panel.get(x["key"], {}).get("status", "")).startswith("error")]
                 if again:
                     self.status.value = f"&nbsp;Trying {len(again)} survey download(s) once more..."
-                    self.panel.update(pn.fetch_panel_parallel(coord, self.fov, again, 400, self.fetcher,
-                                                              self.workers, self._progress))
+                    self.panel.update(up.waited(lambda: pn.fetch_panel_parallel(coord, self.fov, again, 400, self.fetcher,
+                                                                                self.workers, prog), 900, "survey images"))
                 self.status.value = "&nbsp;Images done; finishing catalogue checks..."
                 self._set_progress(84, "catalogue checks")
-                self.result = fa.result()
+                self.result = up.waited(fa.result, 900, "catalogue checks")
+            finally:
+                pool.shutdown(wait=False)
             self._set_progress(92, "evidence scorecard")
             self.diffs = pn.difference_images(self.panel)
             try:
@@ -1753,33 +1762,105 @@ class AletheiaApp:
         else:
             self.active = None
 
-    def _threaded(self, fn, name):
-        """A click handler that runs fn in a worker thread (one at a time). A second long job while one is
-        running gets a clear message at once instead of waiting silently."""
-        import threading
+    NEW_PICTURE_JOBS = ("Plate solve", "Run everything")
 
+    def _threaded(self, fn, name):
+        """A click handler that runs fn in a worker thread (one at a time). Session 47: Solve or Run all on another
+        picture than the one being worked on stops that job and starts on the new picture by itself. A second job
+        on the same picture gets a clear notice at once instead of waiting silently."""
         def handler(_b=None):
-            if getattr(self, "_worker", None) is not None and self._worker.is_alive():
-                cur = getattr(self, "_worker_name", "another job")
+            file = str(self.mine_files.value or "")
+            with self._next_lock:
+                running = self._worker_on
+                if running:
+                    cur, old = self._worker_name, self._worker_files
+                    switch = name in self.NEW_PICTURE_JOBS and file and file not in old
+                    if switch:
+                        self._next = (fn, name, file)
+                else:
+                    self._worker_on = True
+            if not running:
+                self._start_job(fn, name, file)
+            elif switch:
+                first = old[0] if old else "the earlier picture"
+                self._action_log(f"{name} on {file}: stopping {cur} on {first} first")
+                self._request_stop()
+                self.mine_status.value = f"&nbsp;Stopping {cur} on {html_escape(first)}, then starting on {html_escape(file)}..."
+                self._hook("queue")
+            else:
                 self.mine_status.value = (f"&nbsp;{name} will be ready when {cur} finishes (or press Stop). "
                                           "Views, Blink, Night and the tabs work meanwhile.")
-                return
-            self._worker_name = name
-
-            def timed():   # Session 44: every job is written with its time to Logs/actions_log.txt
-                import time as _t
-                t0 = _t.time()
-                self._action_log(f"{name}: start ({self.mine_files.value})")
-                self._busy_flag(name)
-                try:
-                    self._safe(lambda: fn())()
-                finally:
-                    self._busy_flag("")
-                    self._action_log(f"{name}: end after {_t.time() - t0:.1f} s; "
-                                     + " ".join(str(self.mine_status.value).replace("&nbsp;", " ").split())[:200])
-            self._worker = threading.Thread(target=timed, daemon=True, name=f"aletheia-{name}")
-            self._worker.start()
+                self._notice(f"{cur} is still running on this picture. Press Stop first, or wait for it to finish.")
         return handler
+
+    def _start_job(self, fn, name, file):
+        import threading
+        import time as _t
+        import aletheia_index as ix
+        self._worker_name, self._worker_files = name, [file]
+        self._job_id += 1
+
+        def timed():   # Session 44: every job is written with its time to Logs/actions_log.txt
+            t0 = _t.time()
+            if file in self.mine_paths and self.mine_files.value != file:
+                self.mine_files.value = file       # the picture that was chosen when the button was pressed
+            self._action_log(f"{name}: start ({file})")
+            self._busy_flag(name)
+            self._stop_req, self._job_live = False, True
+            self._job_t0, self._job_shown, self._job_logged, self._job_word = t0, 0.0, t0, "Running"
+            up.TICK = ix.TICK = self._tick
+            self.mine_stop.description, self.mine_stop.disabled = "Stop", False
+            self.mine_stop.layout.display = "inline-flex"
+            stopped = False
+            try:
+                self._safe(lambda: fn())()
+            except (up.StopRequested, KeyboardInterrupt):
+                stopped = True
+            finally:
+                stopped = stopped or self._stop_req
+                self._job_live = False
+                up.TICK = ix.TICK = None
+                self.mine_stop.layout.display = "none"
+                with self._next_lock:
+                    nxt, self._next = self._next, None
+                    if nxt is None:
+                        self._worker_on = False
+                if stopped and nxt is None:
+                    self.mine_status.value = f"&nbsp;{name} stopped. What was already finished stays on screen."
+                if nxt is None:
+                    self._busy_flag("")
+                self._action_log(f"{name}: {'stopped' if stopped else 'end'} after {_t.time() - t0:.1f} s; "
+                                 + " ".join(str(self.mine_status.value).replace("&nbsp;", " ").split())[:200])
+                try:
+                    self._picture_state()
+                except Exception as exc:
+                    hl.log_problem("your image: picture state", exc)
+                if nxt is not None:
+                    if self.mine_sol is not None and Path(self.mine_sol["path"]).name == Path(nxt[2]).name:
+                        self._hook("failed")      # already solved: nothing to show a loading ring for
+                    self._start_job(*nxt)
+        self._worker = threading.Thread(target=timed, daemon=True, name=f"aletheia-{name}")
+        self._worker.start()
+
+    def _notice(self, text):
+        """Session 47: a short message near the buttons, where it is seen."""
+        fn = getattr(self, "_solve_hook", None)
+        if fn is not None:
+            try:
+                fn("notice", text)
+            except Exception as exc:
+                hl.log_problem("notice", exc)
+
+    def _picture_state(self, _c=None):
+        """Session 47: the picture chosen in the list is the picture on screen. When it is not the solved one, it is
+        shown as it is (not solved yet); the solved picture and its results are kept and come back when chosen again."""
+        import threading
+        fn = getattr(self, "_next_view", None)
+        if fn is None or (_c is not None and threading.current_thread() is getattr(self, "_worker", None)):
+            return
+        name = str(self.mine_files.value or "")
+        solved = Path(self.mine_sol["path"]).name if self.mine_sol is not None else None
+        fn(name, None if (not name or solved == Path(name).name) else self.mine_paths.get(name), solved)
 
     def _background(self, job, button, busy_label):
         """Run a slow job while the cell is active (Colab only shows updates made this way).
@@ -2178,11 +2259,22 @@ class AletheiaApp:
         with open(part, "wb" if int(i) == 0 else "ab") as fh:
             fh.write(base64.b64decode(b64))
         if int(i) == int(n) - 1:
+            name = self._upload_name(part, name)
             part.replace(self._uploads() / name)
             self._mine_list()
             self.mine_files.value = name
             self.mine_status.value = f"&nbsp;Saved {name} in Aletheia/uploads: type a rough position, then press Plate solve"
         return "ok"
+
+    def _upload_name(self, part, name):
+        """Session 47: another picture with a name that is already used (download.png) gets its own name, so it is
+        never mistaken for the earlier one; the same picture again keeps its name."""
+        import filecmp
+        old, k = self._uploads() / name, 1
+        while old.exists() and not filecmp.cmp(part, old, shallow=False):
+            k += 1
+            old = self._uploads() / f"{Path(name).stem} ({k}){Path(name).suffix}"
+        return old.name
 
     def _api_key(self):
         import os
@@ -2230,7 +2322,7 @@ class AletheiaApp:
         try:
             d = dest / sub if sub else dest
             d.mkdir(parents=True, exist_ok=True)
-            shutil.copy(path, d / Path(path).name)
+            shutil.copyfile(path, d / Path(path).name)      # (copy also sets Linux permissions, which drive E refuses)
             return self._win_path(d / Path(path).name)
         except Exception as exc:
             hl.log_problem("copying to the reports folder", exc)
@@ -2274,7 +2366,10 @@ class AletheiaApp:
         import time as _t
         import aletheia_index as ix
         if on:
-            self._stop_req, self._in_job, self._in_poll, self._poll_off = False, True, False, True
+            self._in_job, self._in_poll, self._poll_off = True, False, True
+            if not self._job_live:          # Session 47: a Stop pressed just before the solve is not forgotten
+                self._stop_req = False
+            self._job_word = "Solving"
             self._job_t0, self._job_shown, self._job_logged = _t.time(), 0.0, _t.time()
             self._poll_ctx = None
             up.TICK = ix.TICK = self._tick
@@ -2283,7 +2378,9 @@ class AletheiaApp:
             self.mine_stop.layout.display = "inline-flex"
             self._solve_log(f"start: {self.mine_files.value}")
         else:
-            self._in_job = False
+            self._in_job, self._job_word = False, "Running"
+            if self._job_live:              # Session 47: Run everything goes on: Stop stays there
+                return
             up.TICK = ix.TICK = None
             self.mine_stop.layout.display = "none"
             self.mine_stop.disabled = False
@@ -2338,10 +2435,11 @@ class AletheiaApp:
         now = _t.time()
         if now - self._job_shown > 1:
             self._job_shown = now
-            self.mine_stop.description = f"Solving {now - self._job_t0:.0f} s"
+            self.mine_stop.description = "Stopping..." if self._stop_req else f"{self._job_word} {now - self._job_t0:.0f} s"
         if now - getattr(self, "_job_logged", now) > 15:
             self._job_logged = now
-            self._solve_log("still working: " + str(self.mine_status.value)[:160])
+            if self._in_job:
+                self._solve_log("still working: " + str(self.mine_status.value)[:160])
         if self._stop_req:
             raise up.StopRequested()
 
@@ -2363,7 +2461,10 @@ class AletheiaApp:
         try:
             self._mine_run_now()
         finally:
-            self._hook("solved" if self.mine_sol is not None and self.mine_sol is not before else "failed")
+            ok = self.mine_sol is not None and self.mine_sol is not before
+            self._picture_state()
+            if ok or self._next is None:      # (a new picture is waiting: its loading ring stays)
+                self._hook("solved" if ok else "failed")
 
     def _mine_run_now(self):
         self._now("SOLVE")
@@ -2375,7 +2476,8 @@ class AletheiaApp:
                                      "your image in Aletheia/uploads in your Drive and press Refresh list.</span>"
             return
         import time
-        self._busy, self.mine_solve.disabled = True, True
+        file = str(self.mine_files.value)     # Session 47: kept for the whole solve, whatever is chosen meanwhile
+        self._busy = True
         self._working(True)
         self._stoppable(True)
         try:
@@ -2385,8 +2487,8 @@ class AletheiaApp:
                 self._tick()
             hint = getattr(self, "_hint_override", None) or self._hint_coord(say)
             if hint is None and not (self.mine_hint.value or "").strip():   # Session 23b: the file name may say it
-                hint = self._hint_from_filename(self.mine_files.value, say)
-            sol = up.plate_solve(self.mine_paths.get(self.mine_files.value, self._uploads() / self.mine_files.value),
+                hint = self._hint_from_filename(file, say)
+            sol = up.plate_solve(self.mine_paths.get(file, self._uploads() / file),
                                  self._api_key(), say, cache_dir=self.base / "results" / "solved", hint=hint,
                                  scales_file=self.base / "config" / "plate_scales.json",
                                  index_dirs=self._index_dirs(),
@@ -2395,7 +2497,7 @@ class AletheiaApp:
                                  preview=lambda d, c: self._hook("preview", d, c))
             up.save_solution(sol, self.base / "results" / "solved")
             self.mine_sol, self.mine_points, self.mine_known, self.mine_circle = sol, [], [], None
-            self._clear_object(Path(str(self.mine_files.value)).name)
+            self._clear_object(Path(file).name)
             say(up.summary(sol))
             self.mine_out.clear_output()
         except (up.StopRequested, KeyboardInterrupt):
@@ -2413,7 +2515,7 @@ class AletheiaApp:
         finally:
             self._stoppable(False)
             self._working(False)
-            self._busy, self.mine_solve.disabled = False, False
+            self._busy = False
         # Session 27g: catalogued nebulae inside the image (SIMBAD). Never more than 12 s: when SIMBAD is slow the
         # image is shown without the markers instead of the screen waiting for ever.
         known = []
@@ -2486,7 +2588,7 @@ class AletheiaApp:
                                       "first (or draw a circle round it)</span>")
             return
         try:
-            m = me.measure(self.mine_sol, ra, dec, rad)
+            m = up.waited(lambda: me.measure(self.mine_sol, ra, dec, rad), 300, "measuring")
         except ValueError as exc:
             self.mine_status.value = f"<span style='color:#EC8442'>&nbsp;Could not measure: {exc}</span>"
             return
@@ -2518,7 +2620,7 @@ class AletheiaApp:
             return None
         m = self._measure_here(self.result)
         size = (m["major10"] / 60.0) if m else (float(self.result["size"]) if self.result.get("size") else None)
-        return cm.build(self.mine_sol, self.panel, self.result["coord"], self.fov, size)
+        return up.waited(lambda: cm.build(self.mine_sol, self.panel, self.result["coord"], self.fov, size), 300, "comparing")
 
     FIELD_MAX_SURVEYS, FIELD_PIXELS, FIELD_BUDGET_S = 5, 500, 25
 
@@ -2566,6 +2668,7 @@ class AletheiaApp:
             budget = self.FIELD_BUDGET_S if fov <= 60 else 2 * self.FIELD_BUDGET_S
             while time.time() - t0 < budget:
                 done, pending = wait(list(futs), timeout=1.0)
+                up.tick()
                 what = "the circle you drew" if area is not None else "your whole field"
                 size_txt = f"{fov / 60:.1f} deg" if fov >= 90 else f"{fov:.1f}'"
                 self.mine_status.value = (f"&nbsp;Fetching survey images over {what} ({size_txt}): "
@@ -2583,7 +2686,8 @@ class AletheiaApp:
         field, late = self._field_panel[1], self._field_panel[2]
         if not any(p.get("status") == "ok" for p in field.values()):
             raise ValueError("the surveys did not answer in time for the whole field; choose 'around the target'")
-        view = cm.build_field(sol, field, centre, fov, self.result["coord"], target_view["rows"], n=npx)
+        view = up.waited(lambda: cm.build_field(sol, field, centre, fov, self.result["coord"], target_view["rows"], n=npx),
+                         300, "comparing")
         view["late"] = late
         return view
 
@@ -2603,7 +2707,7 @@ class AletheiaApp:
             return
         try:
             if self.mine_cmp_mode.value == "field":   # Session 29c: your whole picture against the same surveys
-                view = self._compare_field(dict(rows=self._target_rows()))
+                view = self._compare_field(dict(rows=up.waited(self._target_rows, 300, "comparing")))
             elif self.mine_cmp_mode.value == "area":  # Session 40: the circle you drew
                 if self.mine_circle is None:
                     raise ValueError("draw a circle round the area first (Circle, then drag on your image)")
@@ -2792,7 +2896,7 @@ class AletheiaApp:
         if self.mine_points:
             ra, dec = self.mine_points[-1]
             return ra, dec, None, "your last click"
-        hint = self._hint_from_filename(self.mine_files.value, lambda m: None)
+        hint = self._hint_from_filename(Path(self.mine_sol["path"]).name if self.mine_sol is not None else self.mine_files.value, lambda m: None)
         if hint is not None and self.mine_sol is not None:
             x, y = self.mine_sol["to_pixel"](hint.ra.deg, hint.dec.deg)
             H, W = self.mine_sol["disp"].shape
@@ -2809,22 +2913,24 @@ class AletheiaApp:
             return
         t0 = time.time()
         steps = []
+        file = self._run_file = str(self.mine_files.value or "")   # Session 47: results are named after this picture
 
         def step(name, ok, note=""):
             steps.append((name, ok, note))
             self._full_card(steps, time.time() - t0, running=True)
+            up.tick()                          # Stop, or a new picture, ends the run between steps
         auto = self.mine_auto.value
         try:
             # 1. plate solve (without the automatic analysis of the image centre)
-            if self.mine_sol is None or Path(self.mine_sol["path"]).name != str(self.mine_files.value):
+            if self.mine_sol is None or Path(self.mine_sol["path"]).name != Path(file).name:
                 self.mine_auto.value = False
                 self._mine_run()
-                if self.mine_sol is None or Path(self.mine_sol["path"]).name != str(self.mine_files.value):
+                if self.mine_sol is None or Path(self.mine_sol["path"]).name != Path(file).name:
                     step("Plate solve", False, self.mine_status.value)
                     return
             sol = self.mine_sol
             pts, circ = list(self.mine_points), self.mine_circle
-            self._clear_object(Path(str(self.mine_files.value)).name)
+            self._clear_object(Path(file).name)
             self.mine_points, self.mine_circle = pts, circ
             step("Plate solve", True, f"{sol['method']}; {sol['scale']:.2f}\"/px; field {sol['width_arcmin']:.1f}' x "
                                       f"{sol['height_arcmin']:.1f}'")
@@ -2918,7 +3024,8 @@ class AletheiaApp:
                 step("Candidate report and submission pack", False, " ".join(str(exc).split())[:160])
         finally:
             self.mine_auto.value = auto
-            self._full_card(steps, time.time() - t0, running=False)
+            if self._next is None:
+                self._full_card(steps, time.time() - t0, running=False)
             self._full_summary_file(steps, time.time() - t0)
 
     def _full_card(self, steps, secs, running):
@@ -2926,14 +3033,14 @@ class AletheiaApp:
             f"<div style='display:flex;gap:10px;padding:3px 0'><span style='width:18px;color:"
             f"{'#8CC084' if ok else '#EC8442'}'>{'&#10003;' if ok else '!'}</span><span style='width:250px'>{name}</span>"
             f"<span style='color:#A3A8AE'>{note}</span></div>" for name, ok, note in steps)
-        head = ("Running..." if running else ("Done" if all(ok for _, ok, _ in steps) else "Done, with steps to look at"))
+        head = ("Running..." if running else "Stopped" if self._stop_req else ("Done" if all(ok for _, ok, _ in steps) else "Done, with steps to look at"))
         self.mine_all_out.clear_output(wait=True)
         with self.mine_all_out:
             from IPython.display import HTML, display
             display(HTML(f"<div style='font-family:-apple-system,Segoe UI,sans-serif;color:#E6E2D8;font-size:12px;"
                          f"background:rgba(28,28,30,0.62);border:1px solid rgba(255,255,255,0.08);border-radius:0;"
                          f"padding:12px 16px;margin:8px 0'><div style='color:#EC8442;margin-bottom:6px'>Run everything on "
-                         f"{html_escape(Path(str(self.mine_files.value or '')).stem)}: "
+                         f"{html_escape(Path(self._run_file).stem)}: "
                          f"{head} ({secs:.0f} s)</div>{rows}<div style='color:#A3A8AE;margin-top:8px'>Nothing has been "
                          f"sent. Every result is a candidate assessment; the views of stars and emission are viewing "
                          f"aids only.</div></div>"))
@@ -2942,12 +3049,12 @@ class AletheiaApp:
         try:
             import datetime as dt
             lines = [f"Aletheia full run, {dt.datetime.now():%Y-%m-%d %H:%M}, {secs:.0f} s",
-                     f"Image: {self.mine_files.value}", ""]
+                     f"Image: {self._run_file}", ""]
             lines += [f"[{'ok' if ok else '!!'}] {name}: {' '.join(str(note).replace('&nbsp;', ' ').split())}"
                       for name, ok, note in steps]
             out = self.base / "results" / "full_runs"
             out.mkdir(parents=True, exist_ok=True)
-            stem = Path(str(self.mine_files.value or "image")).stem
+            stem = Path((self._run_file or "image")).stem
             (out / f"{stem}_full_run.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
             self.last_full_run = lines
         except Exception as exc:
@@ -3106,7 +3213,8 @@ class AletheiaApp:
     CIRCLE_KEEP = {"_worker", "_worker_name", "_busy", "_job_running", "_job_lock", "_stop_req", "_in_job",
                    "_job_t0", "_job_shown", "_job_logged", "_hint_override", "_width_override", "_budget_override",
                    "_circle_layer", "_circle_wins", "_circle_ok", "_ws_chrome", "callbacks", "mine_paths",
-                   "_neb_job", "_poll_ctx", "_poll_off", "_in_poll"}
+                   "_neb_job", "_poll_ctx", "_poll_off", "_in_poll", "_next", "_next_lock", "_worker_on", "_worker_files",
+                   "_job_live", "_job_id", "_job_word", "_next_view", "_solve_hook"}
 
     def _snapshot(self):
         """Session 44b: everything on screen and in memory for the current picture (shallow: the objects
@@ -3240,6 +3348,7 @@ class AletheiaApp:
         self._mine_list()
         self.mine_paths.setdefault(out["name"], out["path"])
         self.mine_files.options = list(self.mine_paths)
+        self._worker_files.append(out["name"])
         self.mine_files.value = out["name"]
         width_deg = out["size"][0] * out["scale"] / 3600.0
         t0 = _t.time()
@@ -3309,7 +3418,7 @@ class AletheiaApp:
         try:
             import aletheia_smudge as sm
             self.mine_status.value = "&nbsp;Nothing clicked: looking for the most nebula-like glow in your picture..."
-            cands, _info = sm.find(self.mine_sol)
+            cands, _info = up.waited(lambda: sm.find(self.mine_sol), 300, "smudge finder")
             cands = [c for c in cands if c.get("score", 0) >= 0.35]
             if not cands:
                 return None
