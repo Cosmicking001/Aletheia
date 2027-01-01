@@ -430,6 +430,9 @@ html:has(.aletheia.ws), body:has(.aletheia.ws) { overflow:hidden !important; hei
 .aletheia.ws .ws-secs { flex:none; height:40px; align-items:center; gap:6px; padding:0 10px; background:var(--img); border-bottom:1px solid var(--line); overflow:hidden; }
 .aletheia.ws[data-win="field"] .ws-secs { display:none !important; }
 .aletheia.ws .ws-secs button { height:28px !important; padding:0 13px !important; font-size:13px !important; flex:0 0 auto; margin:0; width:auto !important; }
+.aletheia.ws[data-sec="finds"] .ws-body.img > [class*="pv-"]:not(.pv-finds) { display:none !important; } .fd-wait { padding:24px 4px; font-size:13px; color:var(--mut,#A3A8AE); }
+.aletheia.ws.ws[data-sec="finds"] .ws-secs button.ws-sec-finds { background:linear-gradient(180deg,#F4F6F8,#C9CED5) !important; color:#15171A !important; opacity:1 !important; }
+.aletheia.ws.ws.ws.night[data-sec="finds"] .ws-secs button.ws-sec-finds { background:#5A1F1C !important; }
 .aletheia.ws .ws-secs button:not(.has) { opacity:.42; pointer-events:none; }
 .aletheia.ws.ws:not([data-sec]) .ws-secs button.ws-sec-picture, .aletheia.ws.ws[data-sec="picture"] .ws-secs button.ws-sec-picture, .aletheia.ws.ws[data-sec="run"] .ws-secs button.ws-sec-run,
 .aletheia.ws.ws[data-sec="measure"] .ws-secs button.ws-sec-measure, .aletheia.ws.ws[data-sec="blink"] .ws-secs button.ws-sec-blink, .aletheia.ws.ws[data-sec="stars"] .ws-secs button.ws-sec-stars {
@@ -614,7 +617,7 @@ def _chrome_class():
               for (const v of ["live", "grid", "inspect"]) if (t.classList.contains("ws-to-" + v)) { const r = root(); if (r) r.dataset.view = v; }
               if (t.classList.contains("ws-go-image")) setWin("image");
               else if (t.classList.contains("ws-go-field") || t.classList.contains("ws-to-field")) setWin("field");
-              for (const k of ["picture", "run", "measure", "blink", "stars"]) if (t.classList.contains("ws-sec-" + k)) setSec(k, true);
+              for (const k of ["picture", "finds", "run", "measure", "blink", "stars"]) if (t.classList.contains("ws-sec-" + k)) setSec(k, true);
               for (const k of ["workspace", "options", "data"]) if (t.classList.contains("ws-vt-" + k)) setPane(k);
             }, true);
           }
@@ -707,6 +710,7 @@ def apply(ui, base, extra_panels=()):
                                                      if app_mod._emblem_uri(base) else ""),
                              word=app_mod._emblem_uri(base, (255, 255, 255), "wordmark.png") or "")
     ui._ws_chrome = chrome
+    import aletheia_shells as shells
     import aletheia_glass as glass                     # Session 45: the liquid glass finish
     menu = W.HBox([chrome, W.HTML(layout=lay(flex="1 1 auto")), ui.services])
     menu.add_class("ws-menu")
@@ -822,14 +826,15 @@ def apply(ui, base, extra_panels=()):
     # Session 47: the chosen picture while it is not solved yet (the solved one and its results stay behind it)
     nxt = W.HTML()
     nxt.add_class("ws-next")
-    img_body = W.VBox([nxt, ui.mine_all_out, ui.mine_meas_out, cmp_bar, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out])
+    img_body = W.VBox([nxt, ui.mine_find_out, ui.mine_all_out, ui.mine_meas_out, cmp_bar, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out])
     img_body.add_class("ws-body")
     # Session 48: one process at a time, each fitting the window; Run all shows each as it finishes
-    for w, k in ((ui.mine_all_out, "run"), (ui.mine_meas_out, "measure"), (cmp_bar, "blink"), (ui.mine_cmp_out, "blink"),
+    for w, k in ((ui.mine_find_out, "finds"), (ui.mine_all_out, "run"), (ui.mine_meas_out, "measure"), (cmp_bar, "blink"), (ui.mine_cmp_out, "blink"),
                  (ui.mine_neb_out, "stars"), (ui.mine_out, "picture")):
         w.add_class(f"pv-{k}")
     secs = {}
     for k, label, tip in (("picture", "Picture", "Your picture with the sky grid, pins and the circle tool"),
+                          ("finds", "Finds", "Small round glows Aletheia found in your picture by itself"),
                           ("run", "Run all", "Every step of Run all, and how each one went"),
                           ("measure", "Measure", "Size, centre and angle of the nebula"),
                           ("blink", "Blink", "Blink and fade your picture with every survey of this field"),
@@ -837,16 +842,17 @@ def apply(ui, base, extra_panels=()):
         secs[k] = W.Button(description=label, tooltip=tip)
         secs[k].add_class("ws-sec")
         secs[k].add_class(f"ws-sec-{k}")
+    ui._ws_find_btn = secs["finds"]
     sec_bar = W.HBox(list(secs.values()))
     sec_bar.add_class("ws-secs")
     full = lambda out: bool(out.outputs)
 
     def sec_state():
-        have = dict(picture=ui.mine_sol is not None, run=full(ui.mine_all_out), measure=full(ui.mine_meas_out),
+        have = dict(picture=ui.mine_sol is not None, finds=full(ui.mine_find_out), run=full(ui.mine_all_out), measure=full(ui.mine_meas_out),
                     blink=full(ui.mine_cmp_out), stars=full(ui.mine_neb_out))
         for k, b in secs.items():
             (b.add_class if have[k] else b.remove_class)("has")
-    for out in (ui.mine_all_out, ui.mine_meas_out, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out):
+    for out in (ui.mine_find_out, ui.mine_all_out, ui.mine_meas_out, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out):
         out.observe(lambda _c: sec_state(), names="outputs")
     field_body = W.VBox([ui.table, ui.info, ui.live, ui.grid, ui.inspect])
     field_body.add_class("ws-body")
@@ -919,7 +925,7 @@ def apply(ui, base, extra_panels=()):
     main.add_class("ws-main")
     # Session 40: the old layout must not show the same output areas a second time (hidden): every picture's
     # script then ran twice, so Circle, Blink and other toggles switched on and straight off again
-    outs = {id(w) for w in (ui.mine_all_out, ui.mine_meas_out, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out,
+    outs = {id(w) for w in (ui.mine_find_out, ui.mine_all_out, ui.mine_meas_out, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out,
                             ui.mine_uploader)}
 
     def prune(box):
@@ -930,7 +936,7 @@ def apply(ui, base, extra_panels=()):
             prune(c)
     prune(ui.mine)
     hidden = W.VBox([ui.mine, ui.search_panel, ui.options], layout=lay(display="none"))
-    kids = [W.HTML(app_mod.APP_CSS + css + glass.css()), glass.install(ui, base), menu, tools, main, status, ui.sc_box, hidden]   # base skin, then ours
+    kids = [W.HTML(app_mod.APP_CSS + css + '<style>' + shells.CSS + '</style>' + glass.css()), glass.install(ui, base), menu, tools, main, status, ui.sc_box, hidden]   # base skin, then ours
     ui.ui.children = tuple(kids)
     ui.ui.add_class("ws")
     ui.summary.value = ("<div class='al-cards'><div class='al-card'><div class='al-title'>Nothing analysed yet</div>"

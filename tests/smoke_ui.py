@@ -124,7 +124,12 @@ async def main():
             check("Plate solve" in card and "Report and pack" in card and "nothing found" not in card,
                   "Run all with nothing clicked picks a target and runs")
             # Session 48: one process at a time; each has its own button and fits the window
-            for k in ("run", "measure", "blink", "stars", "picture"):
+            try:      # Session 53: Aletheia's own search for round glows, in a process of its own
+                await pg.wait_for_selector(".pv-finds .fd", state="attached", timeout=150000)
+                check(True, "Finds: " + str(await pg.evaluate("document.querySelector('.fd h4').textContent")))
+            except Exception:
+                check(False, "Finds arrives")
+            for k in ("finds", "run", "measure", "blink", "stars", "picture"):
                 b_ = pg.locator(f".ws-sec-{k}").first
                 if "has" in (await b_.get_attribute("class")).split():
                     await b_.click()

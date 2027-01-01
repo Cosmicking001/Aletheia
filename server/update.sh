@@ -15,9 +15,16 @@ if ! sudo -u aletheia env ALETHEIA_HOME=$ROOT/data MPLBACKEND=Agg HOME=$ROOT PYT
      $VENV/bin/python -c "import aletheia_server"; then
   echo "PROBLEM: the new version does not import; the old one keeps running"; rm -rf $APP.new; exit 1
 fi
-rm -rf $APP.old && mv $APP $APP.old && mv $APP.new $APP
+# Session 53: the previous version is kept for Go-Back-Aletheia.bat. Updating twice to the same version must not
+# replace it (the PC's update file runs this script two times).
+if [ -d $APP ] && diff -rq -x __pycache__ $APP $APP.new >/dev/null 2>&1; then
+  rm -rf $APP.new; echo "this is already the newest version"
+else
+  rm -rf $APP.old; [ -d $APP ] && mv $APP $APP.old; mv $APP.new $APP
+fi
 chown -R aletheia:aletheia $APP
 cp $APP/update.sh /usr/local/bin/aletheia-update && chmod 755 /usr/local/bin/aletheia-update
+[ -f $APP/goback.sh ] && cp $APP/goback.sh /usr/local/bin/aletheia-goback && chmod 755 /usr/local/bin/aletheia-goback
 if ! command -v astap_cli >/dev/null; then apt-get install -y -q astap-cli || true; fi
 if ! ls /opt/astap/d50_* >/dev/null 2>&1 && ! ls /opt/astap/d80_* >/dev/null 2>&1; then
   echo "downloading the ASTAP star database (about 900 MB, once)..."

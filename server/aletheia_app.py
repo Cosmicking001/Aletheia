@@ -111,6 +111,7 @@ def warm_imports():
 
 
 warm_imports()
+FIND_LIMIT_S = 600     # Session 53: the search for round glows never runs longer than this
 CHECK_BUDGET_S = 120   # Session 16: the screen never waits longer than this for the catalogue checks
 
 
@@ -1165,6 +1166,7 @@ class AletheiaApp:
                                      tooltip="Plate solve, measure, analyse, compare with surveys, stars and emission, "
                                              "candidate report and submission pack, then one summary")
         self.mine_all_out, self.last_pack = W.Output(), None
+        self.mine_find_out, self.mine_finds, self._find_proc, self._find_id, self._find_sol = W.Output(), None, None, 0, None      # Session 53
         self.web = False   # Session 22: True in the web edition (no Drive, no Colab; files offered as downloads)
         self.mine_status = W.HTML()
         self.mine_out = W.Output()
@@ -1391,7 +1393,9 @@ class AletheiaApp:
         self.mine_files.observe(self._picture_state, names="value")      # Session 47
         self.callbacks = {"aletheia.pick": queued(self._logged(self._mine_picked, "your image: click"), "Analyse click"),
                           "aletheia.chunk": self._logged(self._mine_chunk, "your image: upload"),
-                          "aletheia.circle": in_thread(self._logged(self._mine_circle, "your image: circle"), "circle")}
+                          "aletheia.circle": in_thread(self._logged(self._mine_circle, "your image: circle"), "circle"),
+                          "aletheia.find": queued(self._logged(self._find_open, "your image: find"), "Analyse find"),
+                          "aletheia.palette": self._logged(self._find_start, "your image: palette")}
         try:   # a click on your solved image sends its position back here (Colab; the web edition uses a bridge)
             from google.colab import output as _colab_output
             _colab_output.register_callback("aletheia.pick", self._logged(self._mine_picked, "your image: click"))
@@ -2604,6 +2608,111 @@ class AletheiaApp:
         self.mine_status.value += ("<br>&nbsp;Click the nebula on your image (or draw a circle round it) to search "
                                    "the catalogues and surveys there.")
         self._live_field(sol)   # Session 29b: Live sky shows your whole field at once (streamed, nothing to wait for)
+        if getattr(self, "_budget_override", None) is None:   # Session 53: not for a circle's own small picture
+            self._find_start()
+
+    # ----------------------------------------------------------------- Session 53: Aletheia looks for shells by itself
+    def _find_stop(self):
+        """Ends a running search of an earlier picture and forgets its finds."""
+        self._find_id += 1
+        p, self._find_proc, self.mine_finds = self._find_proc, None, None
+        if getattr(self, "_ws_find_btn", None) is not None:
+            self._ws_find_btn.description = "Finds"
+        if p is not None and p.poll() is None:
+            try:
+                p.kill()
+            except Exception:
+                pass
+
+    def _find_start(self, palette=""):
+        """Searches the solved picture for small round glows, in a process of its own (the page stays quick)."""
+        import threading
+        sol = self.mine_sol
+        if sol is None:
+            return
+        self._find_stop()
+        self._find_sol = sol
+        palette = palette if palette in ("HOO", "SHO") else ""
+        threading.Thread(target=self._find_work, args=(sol, list(self.mine_known or []), palette, self._find_id), daemon=True,
+                         name="aletheia-finds").start()
+
+    def _find_note(self, text):
+        from IPython.display import HTML
+        self.mine_find_out.outputs = ()
+        self.mine_find_out.append_display_data(HTML(f"<div class='fd-wait'>{text}</div>"))
+
+    def _find_work(self, sol, known, palette, job):
+        import json
+        import subprocess
+        import sys as _sys
+        import tempfile
+        import time as _t
+        from IPython.display import HTML
+        import aletheia_shells as sh
+        t0, folder = _t.time(), Path(tempfile.mkdtemp(prefix="aletheia_finds_"))
+        proc = None
+        try:
+            self._find_note("Looking for small round glows in your picture. This takes about a minute; you can keep working.")
+            (folder / "job.json").write_text(json.dumps(dict(path=str(sol["path"]), factor=int(sol["factor"]), scale=float(sol["scale"]),
+                                                             palette=palette, out=str(folder / "finds.json"))), encoding="utf-8")
+            with open(folder / "log.txt", "w") as log:
+                proc = subprocess.Popen([_sys.executable, sh.__file__, str(folder / "job.json")], stdout=log, stderr=subprocess.STDOUT,
+                                        cwd=str(Path(sh.__file__).parent))
+            if job != self._find_id:
+                proc.kill()
+                return
+            self._find_proc = proc
+            try:
+                proc.wait(FIND_LIMIT_S)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                raise RuntimeError(f"the search took longer than {FIND_LIMIT_S // 60} minutes and was ended")
+            if job != self._find_id:
+                return
+            if not (folder / "finds.json").exists():
+                raise RuntimeError("the search ended early: " + (folder / "log.txt").read_text(errors="replace")[-300:])
+            got = json.loads((folder / "finds.json").read_text(encoding="utf-8"))
+            finds = sh.place(got["finds"], got["info"], sol, known)
+            page = sh.view_html(finds, got["info"], sol, f"{job}{int(t0) % 10 ** 7}", up._jpeg(sol))
+            if job != self._find_id:
+                return
+            self.mine_finds = finds
+            btn = getattr(self, "_ws_find_btn", None)
+            if btn is not None:
+                btn.description = f"Finds {sum(q['grade'] in 'AB' for q in finds[:sh.SHOWN])}"
+            self.mine_find_out.outputs = ()
+            self.mine_find_out.append_display_data(HTML(page))
+            n = sum(q["grade"] in "AB" for q in finds)
+            self._action_log(f"Finds: {n} A or B, {len(finds) - n} weaker, {_t.time() - t0:.0f} s ({Path(sol['path']).name}, {got['info']['colours']['palette']})")
+        except Exception as exc:
+            if job == self._find_id:
+                hl.log_problem("your image: finds", exc)
+                self._find_note("The search for round glows did not finish on this picture. Everything else works as before.")
+        finally:
+            if proc is not None and proc.poll() is None:
+                proc.kill()
+            import shutil
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def _find_wait(self, limit_s=150):
+        """Run all: the finds of this picture, waiting for a search that is still going."""
+        import time as _t
+        t0 = _t.time()
+        while self.mine_finds is None and self._find_proc is not None and self._find_proc.poll() is None and _t.time() - t0 < limit_s:
+            self._tick()
+            _t.sleep(.3)
+        t0 = _t.time()
+        while self.mine_finds is None and self._find_proc is not None and _t.time() - t0 < 5:      # its result is being placed
+            _t.sleep(.2)
+        return self.mine_finds
+
+    def _find_open(self, ra, dec, radius_arcmin, n=0):
+        """A find was pressed: it becomes the object, and its place is checked in the catalogues and surveys."""
+        r = max(0.05, 1.3 * float(radius_arcmin))
+        self.mine_circle = (float(ra), float(dec), r)
+        self.mine_points = (self.mine_points + [(float(ra), float(dec))])[-20:]
+        self.size.value = f"{2 * float(radius_arcmin):.2f}"
+        self._analyse_at(float(ra), float(dec), None, f"find {int(n)}", keep_size=True)
 
     def _live_field(self, sol):
         """Session 29b: right after a solve, Live sky shows the surveys over your whole field, centred like your
@@ -2940,6 +3049,9 @@ class AletheiaApp:
                               "analyse a position (click your image, Measure, or Run everything).</div>")
         self.table.value = ""
         self.mine_meas, self.mine_neb = None, None
+        if self.mine_sol is not self._find_sol:        # Session 53: the finds belong to the picture, not to the object
+            self._find_stop()
+            self.mine_find_out.clear_output()
         for out in (self.mine_meas_out, self.mine_cmp_out, self.mine_neb_out, self.mine_all_out):
             out.clear_output()
         # Session 27c: the survey views below (Live sky, Grid, Processing) belonged to the previous object too
@@ -2960,6 +3072,9 @@ class AletheiaApp:
 
     def _reset_image_panel(self):
         """Back to an empty Your image panel (used after the cell's own check)."""
+        self._find_sol = None
+        self._find_stop()
+        self.mine_find_out.clear_output()
         self._clear_object("your next image")
         self.mine_sol, self.mine_points, self.mine_known, self.mine_circle = None, [], [], None
         self.mine_out.clear_output()
@@ -3355,6 +3470,8 @@ class AletheiaApp:
         finally:
             got = self._circle_capture() if getattr(self, "_circle_ok", False) else None
             self._restore(snap)
+            if self.mine_sol is not None and self.mine_finds is None:      # Session 53: the circle ended that search
+                self._find_start()
             # Session 44d: you drew the circle on the original: its buttons now work on that area too
             if self.mine_sol is not None and Path(self.mine_sol["path"]).name == pname:
                 self.mine_circle, self.mine_points = (ra, dec, r), (list(self.mine_points) + [(ra, dec)])[-20:]
@@ -3371,7 +3488,7 @@ class AletheiaApp:
                    "_job_t0", "_job_shown", "_job_logged", "_hint_override", "_width_override", "_budget_override",
                    "_circle_layer", "_circle_wins", "_circle_ok", "_ws_chrome", "callbacks", "mine_paths",
                    "_neb_job", "_poll_ctx", "_poll_off", "_in_poll", "_next", "_next_lock", "_worker_on", "_worker_files",
-                   "_job_live", "_job_id", "_job_word", "_next_view", "_solve_hook"}
+                   "_job_live", "_job_id", "_job_word", "_next_view", "_solve_hook", "_find_id", "_find_proc"}
 
     def _snapshot(self):
         """Session 44b: everything on screen and in memory for the current picture (shallow: the objects
@@ -3612,6 +3729,10 @@ class AletheiaApp:
     def _smudge_target(self):
         """Session 44d: nothing clicked or drawn: the most nebula-like isolated glow the smudge finder sees in the
         picture (ra, dec, radius_arcmin, how), or None."""
+        best = next((q for q in self._find_wait() or [] if q["grade"] == "A" and not q["known"] and not q["inside"]), None)
+        if best is not None:             # Session 53: the clearest small round glow found at full size
+            return (best["ra"], best["dec"], max(0.1, 1.3 * best["diameter_arcsec"] / 120.0),
+                    f"find {best['n']}, the clearest round glow in your picture (see Finds; press another one to choose it)")
         try:
             import aletheia_smudge as sm
             self.mine_status.value = "&nbsp;Nothing clicked: looking for the most nebula-like glow in your picture..."
