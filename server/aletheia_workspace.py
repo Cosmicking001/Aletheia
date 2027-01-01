@@ -401,12 +401,98 @@ CSS = r"""<style>
 .ws-pct { font:13px var(--wnum); color:var(--ink2); min-width:38px; }
 .aletheia.ws.night .ws-prog-fill { background:linear-gradient(90deg,#6E2622,#B2433E); box-shadow:none; }
 .aletheia.ws.night .ws-prog-fill::after { display:none; }
+/* ---- Session 48: everything fits one screen ---- */
+html:has(.aletheia.ws), body:has(.aletheia.ws) { overflow:hidden !important; height:100%; margin:0; }
+.aletheia.ws .ws-go { flex:0 0 auto; overflow:visible !important; }
+.aletheia.ws .ws-go > *, .aletheia.ws .ws-go .widget-text { overflow:visible !important; margin:0 !important; width:auto !important; flex:0 0 auto !important; }
+.aletheia.ws .ws-go input { width:clamp(194px,15vw,250px) !important; } .aletheia.ws .ws-go .ws-size input { width:84px !important; }
+.aletheia.ws .ws-vtabs, .aletheia.ws .ws-wt, .aletheia.ws .ws-wt > *, .aletheia.ws .ws-wtabs { overflow:hidden !important; }
+.aletheia.ws .ws-explorer { overflow-x:hidden !important; } .aletheia.ws .ws-explorer .widget-html, .aletheia.ws .ws-explorer .widget-html-content { max-width:100%; }
+.ws-steps { margin:0 !important; } .ws-step { border-radius:16px; padding:0 10px !important; }
+.aletheia.ws .ws-explorer .ws-pane-in { height:auto !important; flex:none !important; } .aletheia.ws .ws-explorer .ws-pane-in > * { flex:none !important; max-width:100%; }
+.ws-step { height:28px; font-size:13.5px; } .aletheia.ws .ws-explorer .ws-h { padding:9px 0 4px; }
+.aletheia.ws .ws-explorer [title="Drop images here, or click to choose"] { padding:9px 11px !important; margin:0 0 6px !important; }
+.aletheia.ws .ws-explorer [title="Drop images here, or click to choose"] .t2 { display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden; }
+.aletheia.ws .ws-explorer .ws-credit { gap:4px; }
+/* the verdict scrolls by itself, the actions are always in reach */
+.aletheia.ws .ws-insp { display:flex !important; flex-direction:column !important; overflow:hidden !important; }
+.aletheia.ws .ws-insp > * { flex:none; } .aletheia.ws .ws-insp > *:nth-child(2) { flex:1 1 0; min-height:120px; overflow-y:auto !important; overflow-x:hidden; margin:0; height:auto !important; }
+.aletheia.ws .ws-insp > *:nth-child(n+5) { flex:0 1 auto; max-height:46%; min-height:0; overflow:auto; }
+.aletheia.ws .ws-acts { padding:10px 14px 12px !important; gap:7px !important; } .aletheia.ws .ws-acts button { margin:0 !important; height:30px !important; }
+/* status bar: one line, always */
+.aletheia.ws .ws-status > * { margin:0 !important; height:28px !important; overflow:hidden !important; flex:0 1 auto; min-width:0; align-items:center; }
+.aletheia.ws .ws-status .widget-html-content { line-height:28px !important; height:28px; } .aletheia.ws .ws-status br { display:none; }
+.aletheia.ws .ws-status > *:first-child { flex:0 0 auto; } .aletheia.ws .ws-status > *:last-child { flex:0 0 auto; }
+.aletheia.ws .ws-status .al-status { max-width:34vw; }
+@media (max-width:1480px) { .aletheia.ws .ws-keys { display:none; } .aletheia.ws .ws-readout { min-width:300px; font-size:12px; } }
+.ws-hint { white-space:nowrap; } @media (max-width:1700px) { .ws-hint { display:none; } }
+/* one process at a time in the picture window */
+.aletheia.ws .ws-secs { flex:none; height:40px; align-items:center; gap:6px; padding:0 10px; background:var(--img); border-bottom:1px solid var(--line); overflow:hidden; }
+.aletheia.ws[data-win="field"] .ws-secs { display:none !important; }
+.aletheia.ws .ws-secs button { height:28px !important; padding:0 13px !important; font-size:12.5px !important; flex:0 0 auto; margin:0; width:auto !important; }
+.aletheia.ws .ws-secs button:not(.has) { opacity:.42; pointer-events:none; }
+.aletheia.ws.ws:not([data-sec]) .ws-secs button.ws-sec-picture, .aletheia.ws.ws[data-sec="picture"] .ws-secs button.ws-sec-picture, .aletheia.ws.ws[data-sec="run"] .ws-secs button.ws-sec-run,
+.aletheia.ws.ws[data-sec="measure"] .ws-secs button.ws-sec-measure, .aletheia.ws.ws[data-sec="blink"] .ws-secs button.ws-sec-blink, .aletheia.ws.ws[data-sec="stars"] .ws-secs button.ws-sec-stars {
+  background:linear-gradient(180deg,#F4F6F8,#C9CED5) !important; color:#15171A !important; opacity:1 !important; }
+.aletheia.ws.ws.ws.night .ws-secs button[class*="ws-sec-"] { background:#1F0909 !important; color:#D9534D !important; }
+.aletheia.ws.ws.ws.night[data-sec="picture"] .ws-secs button.ws-sec-picture, .aletheia.ws.ws.ws.night[data-sec="run"] .ws-secs button.ws-sec-run, .aletheia.ws.ws.ws.night[data-sec="measure"] .ws-secs button.ws-sec-measure,
+.aletheia.ws.ws.ws.night[data-sec="blink"] .ws-secs button.ws-sec-blink, .aletheia.ws.ws.ws.night[data-sec="stars"] .ws-secs button.ws-sec-stars { background:#5A1F1C !important; }
+.ws-step { white-space:nowrap; } .ws-step span.v { flex:0 1 auto; min-width:0; }
+.aletheia.ws:not([data-sec]) .ws-body.img > [class*="pv-"]:not(.pv-picture), .aletheia.ws[data-sec="picture"] .ws-body.img > [class*="pv-"]:not(.pv-picture),
+.aletheia.ws[data-sec="run"] .ws-body.img > [class*="pv-"]:not(.pv-run), .aletheia.ws[data-sec="measure"] .ws-body.img > [class*="pv-"]:not(.pv-measure),
+.aletheia.ws[data-sec="blink"] .ws-body.img > [class*="pv-"]:not(.pv-blink), .aletheia.ws[data-sec="stars"] .ws-body.img > [class*="pv-"]:not(.pv-stars) { display:none !important; }
+/* your picture: the magnifier beside it */
+.aletheia.ws .ws-win .ws-body.img [id^="V"] { flex-wrap:nowrap !important; gap:14px !important; }
+.aletheia.ws .ws-win .ws-body.img [id^="V"] > div:first-child { flex:1 1 auto; min-width:0; }
+.aletheia.ws .ws-win .ws-body.img [id^="V"] > div:last-child:not(:first-child) { width:150px !important; flex:0 0 150px; }
+.aletheia.ws .ws-win .ws-body.img canvas[id^="L"] { width:150px; height:150px; border-radius:8px; }
+.aletheia.ws .ws-win .ws-body canvas[id^="M"] { max-height:calc(100vh - 306px); border-radius:8px !important; }
+.ws-next img { max-height:calc(100vh - 262px) !important; border-radius:8px; }
+/* measure, stars and emission */
+.ms { display:flex; gap:20px; align-items:flex-start; } .ms img { width:min(56%,calc(100vh - 262px)); border-radius:8px !important; }
+.ms-t { font-size:13.5px; line-height:1.75; color:var(--ink); } .ms-t h4 { font:600 15px var(--wsd,var(--wui)); margin:0 0 8px; }
+.aletheia.ws .pv-stars [style*="max-width:90vw"] { width:min(100%,calc(100vh - 300px)) !important; min-width:300px; }
+.aletheia.ws .pv-stars [style*="flex-wrap:wrap"] { flex-wrap:nowrap !important; } .aletheia.ws .pv-stars [style*="flex-wrap:wrap"] > div:first-child { flex:0 1 auto; width:min(62%,calc(100vh - 300px)); }
+.aletheia.ws .pv-stars [style*="flex-wrap:wrap"] > div:last-child { flex:1 1 220px; max-width:400px; max-height:calc(100vh - 270px); overflow:auto; }
+.aletheia.ws .pv-stars [style*="flex-wrap:wrap"] > div:first-child > div:first-child { width:100% !important; min-width:0; }
+.aletheia.ws .ws-cmpbar { flex:none; margin-bottom:8px; } .aletheia.ws .ws-cmpbar > * { flex:0 0 auto !important; }
+/* the field: live sky, survey grid, processing */
+.aletheia.ws .ws-body.field { overflow:auto; } .aletheia.ws .ws-body.field > * { margin:0 !important; flex:none; }
+.aletheia.ws .ws-v-live [id^="W"] { width:100%; flex-wrap:nowrap; } .aletheia.ws .ws-v-live, .aletheia.ws .ws-v-live > *, .aletheia.ws .ws-v-live .jp-OutputArea, .aletheia.ws .ws-v-live .jp-OutputArea-child,
+.aletheia.ws .ws-v-live .jp-OutputArea-output { width:100% !important; max-width:100%; overflow:hidden; }
+.aletheia.ws .ws-v-live [id^="W"] > div:first-child { flex:1 1 auto; min-width:0; } .aletheia.ws .ws-v-live [id^="A"][style*="px"] { width:100% !important; height:calc(100vh - 256px) !important; border-radius:8px; overflow:hidden; }
+.aletheia.ws .ws-v-live [id^="W"] > div:last-child { flex:0 0 232px; min-width:0 !important; max-height:calc(100vh - 206px); overflow:hidden; }
+.aletheia.ws .ws-v-live [id^="W"] label { margin-top:5px !important; font-size:12px !important; } .aletheia.ws .ws-v-live [id^="W"] input[type=range] { width:100% !important; height:16px; margin:1px 0; }
+.aletheia.ws .ws-v-live [id^="H"] { width:100%; height:44px !important; margin-top:5px !important; } .aletheia.ws .ws-v-live [id^="W"] > div:last-child select { height:26px !important; padding:0 8px !important; width:100%; }
+.aletheia.ws .ws-v-live [id^="I"] { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; margin-top:5px !important; }
+.aletheia.ws[data-view="grid"] .ws-v-grid { height:calc(100vh - 176px); gap:8px !important; grid-auto-rows:minmax(0,1fr) !important; grid-template-rows:none !important; overflow:hidden; }
+.aletheia.ws .ws-v-grid > * { min-height:0 !important; min-width:0 !important; height:100% !important; width:100% !important; margin:0 !important; overflow:hidden !important; padding:6px 8px !important; }
+.aletheia.ws .ws-v-grid > * { position:relative; flex-wrap:nowrap; } .aletheia.ws .ws-v-grid > * > .widget-html { flex:none; height:20px; } .aletheia.ws .ws-v-grid > * > .widget-html * { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:20px; margin:0; }
+.aletheia.ws .ws-v-grid img { flex:1 1 0 !important; min-height:0 !important; height:0 !important; width:100% !important; max-width:100% !important; object-fit:contain !important; margin:0; }
+.aletheia.ws .ws-v-grid > * > .widget-hbox { position:absolute; right:10px; bottom:9px; width:auto !important; } .aletheia.ws .ws-v-grid > * > .widget-hbox .widget-html { display:none; }
+.aletheia.ws .ws-v-grid > * > .widget-hbox button { height:24px !important; width:auto !important; padding:0 10px !important; font-size:12px !important; margin:0; }
+.aletheia.ws .ws-v-inspect, .aletheia.ws .ws-v-inspect > * { overflow:hidden; max-width:100%; flex:none; }
+.aletheia.ws .ws-v-inspect > .widget-hbox:nth-child(2) { align-items:flex-start; gap:14px; }
+.aletheia.ws .ws-v-inspect > .widget-hbox:nth-child(2) > .widget-vbox:first-child { flex:0 1 auto; min-width:0; }
+.aletheia.ws .ws-v-inspect > .widget-hbox:nth-child(2) > .widget-vbox:first-child img { width:auto !important; height:calc(100vh - 322px) !important; max-width:100%; object-fit:contain; border-radius:8px !important; }
+.aletheia.ws .ws-v-inspect > .widget-hbox:nth-child(2) > .widget-vbox:last-child { flex:1 1 260px; min-width:0; max-height:calc(100vh - 320px); overflow:hidden; padding:0 !important; }
+.aletheia.ws .ws-v-inspect > .widget-hbox:nth-child(2) > .widget-vbox:last-child > * { max-width:100%; min-width:0; flex-wrap:wrap; width:100% !important; } .aletheia.ws .ws-v-inspect .widget-slider { width:100% !important; flex-wrap:nowrap !important; } .aletheia.ws .ws-v-live select { box-sizing:border-box !important; } .aletheia.ws .ws-v-inspect > .widget-hbox:nth-child(2) > .widget-vbox:last-child button { width:auto !important; }
+.aletheia.ws .ws-v-inspect > .widget-hbox:nth-child(3) { width:100% !important; height:104px; overflow-x:auto !important; overflow-y:hidden; padding:4px 0 !important; }
+.aletheia.ws .ws-v-inspect > .widget-hbox:nth-child(3) img { width:72px !important; height:72px !important; }
+.aletheia.ws .ws-v-inspect > .widget-hbox:nth-child(3) .widget-vbox { min-width:78px !important; overflow:hidden; }
+.aletheia.ws .ws-v-inspect > .widget-hbox:nth-child(3) button { height:20px !important; font-size:11px !important; padding:0 2px !important; width:76px !important; }
 /* the star window and other overlays stay on top */
 .aletheia.ws .al-sc-modal { z-index:200; }
+/* night, last word (Session 48): no white or orange text or icon anywhere */
+.aletheia.ws.ws.ws.night .ws-pt button, .aletheia.ws.ws.ws.night .ws-win button:not(.ws-primary):not([class*="ws-sec-"]), .aletheia.ws.ws.ws.night h3, .aletheia.ws.ws.ws.night h4, .aletheia.ws.ws.ws.night summary,
+.aletheia.ws.ws.ws.night .al-card *, .aletheia.ws.ws.ws.night .ws-status *, .aletheia.ws.ws.ws.night .ws-explorer *, .aletheia.ws.ws.ws.night .ws-rail *, .aletheia.ws.ws.ws.night [class*="ws-wt"] button { color:#D9534D !important; }
+.aletheia.ws.ws.ws.night svg { color:#D9534D !important; } .aletheia.ws.ws.ws.night .ws-ic, .aletheia.ws.ws.ws.night .ws-ic svg { stroke:#D9534D !important; }
+.aletheia.ws.ws.ws.night [title="Drop images here, or click to choose"] svg, .aletheia.ws.ws.ws.night [title="Drop images here, or click to choose"] svg * { stroke:#D9534D !important; }
+.aletheia.ws.ws.ws.night .rc-p { background:#2A0B0B !important; }
 /* night: images and charts go red too */
 .aletheia.ws.night img, .aletheia.ws.night canvas, .aletheia.ws.night svg image, .aletheia.ws.night iframe {
   filter:grayscale(1) sepia(1) hue-rotate(-38deg) saturate(6) brightness(.6); }
-@media (max-width:1366px){ .aletheia.ws .ws-explorer { width:236px; } .aletheia.ws .ws-insp { width:330px; } .aletheia.ws .ws-go input { width:190px !important; } }
+@media (max-width:1366px){ .aletheia.ws .ws-explorer { width:236px; } .aletheia.ws .ws-insp { width:330px; } }
 """ + "ICONS_CSS" + "\n</style>"
 
 STEP_NAMES = {"SOLVE": "Plate solve", "KNOWN CHECK": "Known check", "SURVEYS": "Surveys", "MEASURE": "Measure",
@@ -496,22 +582,29 @@ def _chrome_class():
           setTimeout(() => { try { if (localStorage.getItem("aletheia.night") === "1") toggleNight(true); } catch (e) {} }, 400);
           window.aletheiaNight = () => toggleNight();
           const setWin = (w) => { const r = root(); if (r) r.dataset.win = w; };
+          // Session 48: the process shown in the picture window; a process you open yourself stays open during a run
+          const setSec = (x, mine) => { const r = root(); if (!r) return; if (mine) r.dataset.secpin = "1"; else if (r.dataset.secpin) return; r.dataset.sec = x;
+            const b = document.querySelector(".ws-body.img"); if (b) b.scrollTop = 0; };
           const setPane = (p) => { const r = root(); if (r) r.dataset.pane = p; };
           setTimeout(() => { const r = root(); if (r) { r.dataset.win = r.dataset.win || "image"; r.dataset.pane = r.dataset.pane || "workspace"; } }, 50);
           if (!window.__aletheiaSwitch) {
             window.__aletheiaSwitch = true;
             document.addEventListener("click", (e) => {
+              const tile = e.target.closest ? e.target.closest(".rt[data-go]") : null, go = tile && tile.dataset.go;      // a tile of the run card
+              if (go) { const b = document.querySelector(go === "field" ? ".ws-to-grid" : go === "star" ? ".ws-acts .ic-star, .ws-acts .ic-cspn" : ".ws-sec-" + go); if (b) b.click(); return; }
               const t = e.target.closest ? e.target.closest("button") : null; if (!t) return;
               if (t.classList.contains("ws-night-btn")) { toggleNight(); return; }
               for (const v of ["live", "grid", "inspect"]) if (t.classList.contains("ws-to-" + v)) { const r = root(); if (r) r.dataset.view = v; }
               if (t.classList.contains("ws-go-image")) setWin("image");
               else if (t.classList.contains("ws-go-field") || t.classList.contains("ws-to-field")) setWin("field");
+              for (const k of ["picture", "run", "measure", "blink", "stars"]) if (t.classList.contains("ws-sec-" + k)) setSec(k, true);
               for (const k of ["workspace", "options", "data"]) if (t.classList.contains("ws-vt-" + k)) setPane(k);
             }, true);
           }
           model.on("msg:custom", (m) => { if (m && m.win) setWin(m.win); if (m && m.pane) setPane(m.pane);
             if (m && m.view) { const r = root(); if (r) r.dataset.view = m.view; }
-            if (m && "busy" in m) { const r = root(); if (r) r.dataset.busy = m.busy || ""; } });
+            if (m && "busy" in m) { const r = root(); if (r) { if (m.busy && !r.dataset.busy) delete r.dataset.secpin; r.dataset.busy = m.busy || ""; } }
+            if (m && m.sec) setSec(m.sec, false); });
           model.on("msg:custom", (m) => { if (m && m.night) toggleNight(); });
           if (!window.__aletheiaKeys) {
             window.__aletheiaKeys = true;
@@ -651,8 +744,8 @@ def apply(ui, base, extra_panels=()):
     workspace = W.VBox([
         _h("Images", "image"), ui.mine_uploader, ui.mine_files,
         ui.mine_hint, ui.mine_width,
-        _h("Image credit", "report"), credit,
-        _h("Steps", "known"), ui.pipe])
+        _h("Steps", "known"), ui.pipe,
+        _h("Image credit", "report"), credit])
     workspace.add_class("ws-pane-in")
     try:
         cut_zone = list(ui.options.children)
@@ -714,12 +807,36 @@ def apply(ui, base, extra_panels=()):
     nxt.add_class("ws-next")
     img_body = W.VBox([nxt, ui.mine_all_out, ui.mine_meas_out, cmp_bar, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out])
     img_body.add_class("ws-body")
+    # Session 48: one process at a time, each fitting the window; Run all shows each as it finishes
+    for w, k in ((ui.mine_all_out, "run"), (ui.mine_meas_out, "measure"), (cmp_bar, "blink"), (ui.mine_cmp_out, "blink"),
+                 (ui.mine_neb_out, "stars"), (ui.mine_out, "picture")):
+        w.add_class(f"pv-{k}")
+    secs = {}
+    for k, label, tip in (("picture", "Picture", "Your picture with the sky grid, pins and the circle tool"),
+                          ("run", "Run all", "Every step of Run all, and how each one went"),
+                          ("measure", "Measure", "Size, centre and angle of the nebula"),
+                          ("blink", "Blink", "Blink and fade your picture with every survey of this field"),
+                          ("stars", "Stars and emission", "Star removal and emission maps")):
+        secs[k] = W.Button(description=label, tooltip=tip)
+        secs[k].add_class("ws-sec")
+        secs[k].add_class(f"ws-sec-{k}")
+    sec_bar = W.HBox(list(secs.values()))
+    sec_bar.add_class("ws-secs")
+    full = lambda out: bool(out.outputs)
+
+    def sec_state():
+        have = dict(picture=ui.mine_sol is not None, run=full(ui.mine_all_out), measure=full(ui.mine_meas_out),
+                    blink=full(ui.mine_cmp_out), stars=full(ui.mine_neb_out))
+        for k, b in secs.items():
+            (b.add_class if have[k] else b.remove_class)("has")
+    for out in (ui.mine_all_out, ui.mine_meas_out, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out):
+        out.observe(lambda _c: sec_state(), names="outputs")
     field_body = W.VBox([ui.table, ui.info, ui.live, ui.grid, ui.inspect])
     field_body.add_class("ws-body")
     field_body.add_class("field")
     idtab = W.HTML("<div class='ws-idtab'>image</div>")
     ui._ws_idtab = idtab
-    win = W.HBox([idtab, W.VBox([wt, img_body, field_body], layout=lay(flex="1 1 auto", min_width="0"))])
+    win = W.HBox([idtab, W.VBox([wt, sec_bar, img_body, field_body], layout=lay(flex="1 1 auto", min_width="0"))])
     win.add_class("ws-win")
     # Session 44b: circles analysed on their own open in windows over the picture (minimise, close)
     circles = W.VBox([])

@@ -148,7 +148,11 @@ def analyse(position_text, size_arcmin=None, own=None, zone_override=None):
             k["offline_reason"] = why.split(";")[0]
             return k
         except Exception:
-            return dict(verdict=f"NOT CHECKED ({why})", inside=[], nearby=[], own=[], galaxies=[])
+            k = xm.check_lists(coord, size_arcmin, own)      # Session 48: your own lists answer even then
+            if k["verdict"] == "NO MATCH":
+                k["verdict"] = f"NOT CHECKED ({why})"
+            k["offline_reason"] = why.split(";")[0]
+            return k
 
     def imposters_offline(why):
         try:
@@ -745,6 +749,28 @@ VERDICT_BADGE = {   # known-object verdict -> (plain words, colour)
 }
 
 
+def known_level(k):
+    """Session 48: (level, words, line) of the known-object check. known = red, maybe = yellow, new = green, none = grey.
+    Green only when every catalogue answered (or the sky library did) and nothing known lies close by."""
+    v = str(k.get("verdict", ""))
+    best = xm.identify(k)[0]
+    off = " (from the lists on this computer)" if k.get("offline") else ""
+    if v.startswith("NOT CHECKED"):
+        return "none", "Not checked", "The catalogues did not answer. Press Analyse to try again"
+    if v in ("KNOWN PN", "EXTRAGALACTIC PN"):
+        return "known", "Known nebula", (best or "Already catalogued") + off
+    if v in ("KNOWN CANDIDATE", "PREVIOUSLY REJECTED"):
+        return "maybe", "Listed candidate" if v == "KNOWN CANDIDATE" else "Listed, not a PN", (best or "Already listed") + off
+    if v == "INSIDE EXTERNAL GALAXY":
+        return "maybe", "Inside a galaxy", "The position lies in another galaxy" + off
+    near = xm.nearest_known(k)
+    if near:
+        return "maybe", f"Near {near['name']}", near["text"] + off
+    if v != "NO MATCH":
+        return "none", v.title(), ""
+    return "new", "Not catalogued", "In none of the catalogues checked: a possible new candidate" + off
+
+
 def _esc(t):
     return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
@@ -930,42 +956,49 @@ def _plain_error(text):
 
 
 def result_cards_html(r, fov, auto, note, card_html, cspn_part):
-    """Session 19: the results as cards. Identity first (known or not, exact name and status), then position,
-    look-alikes, the evidence scorecard and the central star. The content is the same as before, only grouped."""
+    """The verdict panel. Session 48: one glass card with a neon edge says known (red), listed or close to something
+    known (yellow), not catalogued (green) or not checked (grey); then short, separate cards for the rest."""
     d, k = r["desc"], r["known"]
     title = xm.identify(k, r["official"])[0]
-    verdict = str(k.get("verdict", ""))
-    words, colour = VERDICT_BADGE.get(verdict, (verdict.title(), "#A3A8AE"))
-    if verdict.startswith("NOT CHECKED"):
-        words, colour = "Not checked: catalogues did not answer (press Analyse again)", "#E5484D"
+    level, word, line = known_level(k)
     lines = summary_lines(r)
     alike = [x for x in lines if x.startswith(("Imposter flags", "Variable stars"))]
-    ident = [x for x in lines if x not in alike]
-    head = _esc(title) if title else (f"Not yet checked: {d['pn_g']}" if verdict.startswith("NOT CHECKED")
-                                      else f"Uncatalogued position {d['pn_g']}")
-    ident = [_plain_error(x) for x in ident]
+    ident = [_plain_error(x) for x in lines if x not in alike]
     near = None if title else xm.nearest_known(k)
-    if near and not verdict.startswith("NOT CHECKED"):   # Session 19b: outside, but close to a known nebula
-        head = f"Uncatalogued point near {_esc(near['name'])} ({_esc(near['cls'])})"
-        words, colour = f"Near a known object: {near['name']}", "#E8C46A"
-        ident = [f"Nearest known object: {near['text']}"] + ([xm.quote_entry(near["entry"])] if near["entry"] else []) \
-            + ident
+    if near and level == "maybe":                      # Session 19b: outside, but close to a known nebula
+        ident = [f"Nearest known object: {near['text']}"] + ([xm.quote_entry(near["entry"])] if near["entry"] else []) + ident
+    head = {"known": title, "maybe": title or word, "new": d["pn_g"], "none": d["pn_g"]}[level] or word
+    sub = {"known": "Already known", "maybe": "Listed or close to a known object", "new": "Not in any catalogue checked",
+           "none": "Not checked yet"}[level]
+    say = {"known": "", "maybe": line if near else "", "new": "A possible new candidate. Look at the evidence below before you report it.",
+           "none": line}[level]
+
+    def pairs(items):
+        rows = []
+        for x in items:
+            a, sep, b = str(x).partition(": ")
+            rows.append(f"<div class='vr'><span>{_esc(a)}</span><b>{_esc(b)}</b></div>" if sep and len(a) < 34 else
+                        f"<div class='vr one'><b>{_esc(x)}</b></div>")
+        return "".join(rows)
+    short, more = ident[:3], ident[3:]
     cards = [
-        f"<div class='al-card wide'><div class='al-title'>{head}</div>"
-        f"<span class='al-badge' style='background:{colour}22;color:{colour};border:1px solid {colour}'>{words}</span>"
-        + "".join(f"<div>{_esc(x)}</div>" for x in ident) + "</div>",
-        f"<div class='al-card'><h4>Position</h4>{d['pn_g']}<br>RA {d['ra_hms']} &nbsp; Dec {d['dec_dms']}<br>"
-        f"l {d['l_deg']:.3f} &nbsp; b {d['b_deg']:+.3f} &nbsp; {d['constellation']}<br>"
-        f"<span class='al-muted'>cutout {fov:.1f}' · match zone {r['zone']:.1f}' · search radius "
-        f"{r['search']:.1f}'{auto}</span></div>",
-        "<div class='al-card'><h4>Look-alikes</h4>" + ("".join(f"<div>{_esc(x)}</div>" for x in alike)
-                                                      or "<span class='al-muted'>not checked</span>")
-        + (f"<div class='al-muted' style='margin-top:6px;font-size:12px'>{_esc(note)}</div>" if note else "") + "</div>",
-        "<div class='al-card wide'><h4>Evidence scorecard</h4>"
+        f"<div class='al-card nv nv-{level}'><span class='nv-k'><i></i>{sub}</span><div class='al-title'>{_esc(head)}</div>"
+        + (f"<div class='nv-s'>{_esc(say)}</div>" if say else "") + "</div>",
+        "<div class='al-card gc'><h4>Catalogues</h4>" + pairs(short)
+        + (f"<details><summary>Show all details</summary>{pairs(more)}</details>" if more else "") + "</div>",
+        f"<div class='al-card gc'><h4>Position</h4><div class='vr'><span>PN G</span><b>{d['pn_g']}</b></div>"
+        f"<div class='vr'><span>RA, Dec</span><b class='n'>{d['ra_hms']} &nbsp;{d['dec_dms']}</b></div>"
+        f"<div class='vr'><span>Galactic l, b</span><b class='n'>{d['l_deg']:.3f} &nbsp;{d['b_deg']:+.3f}</b></div>"
+        f"<div class='vr'><span>Constellation</span><b>{d['constellation']}</b></div>"
+        f"<details><summary>Search settings</summary><div class='al-muted'>cutout {fov:.1f}' · match zone {r['zone']:.1f}' · "
+        f"search radius {r['search']:.1f}'{auto}</div></details></div>",
+        "<div class='al-card gc'><h4>Evidence scorecard</h4>"
         + card_html.replace("<div style='margin-top:12px'><b>Evidence scorecard</b><br>", "<div>") + "</div>",
-        "<div class='al-card wide'><h4>Central star</h4>"
+        "<div class='al-card gc'><h4>Central star</h4>"
         + cspn_part.replace("<div style='margin-top:12px'><b>White dwarf / central star</b> ", "<div class='al-muted'>")
         + "</div>",
+        "<div class='al-card gc'><h4>Look-alikes</h4>" + (pairs(alike) or "<span class='al-muted'>not checked</span>")
+        + (f"<details><summary>Surveys here</summary><div class='al-muted'>{_esc(note)}</div></details>" if note else "") + "</div>",
     ]
     return "<div class='al-cards'>" + "".join(cards) + "</div>"
 
@@ -1448,10 +1481,8 @@ class AletheiaApp:
                 st["SOLVE"] = ("done", f"{sol.get('seconds') or 0:.0f} s · {how}")
             r = getattr(self, "result", None)
             if r is not None:
-                v = str(r.get("known", {}).get("verdict", ""))
-                st["KNOWN CHECK"] = (("fail", "no answer") if v.startswith("NOT CHECKED") else
-                                     ("done", "new?" if v == "NO MATCH" else "listed" if v.startswith("KNOWN") else
-                                      v.lower()[:14]))
+                level, word, _l = known_level(r["known"])      # Session 48: the same words as the verdict
+                st["KNOWN CHECK"] = ("fail", "no answer") if level == "none" else ("done", word)
             panel = getattr(self, "panel", None) or {}
             if panel:
                 ok = sum(1 for p_ in panel.values() if p_.get("status") == "ok")
@@ -1591,6 +1622,8 @@ class AletheiaApp:
                 again = [x for x in todo if str(self.panel.get(x["key"], {}).get("status", "")).startswith("error")]
                 if again:
                     self.status.value = f"&nbsp;Trying {len(again)} survey download(s) once more..."
+                    import aletheia_mirrors as mr
+                    mr.other_cutouts()                 # Session 48: from the other machine
                     self.panel.update(up.waited(lambda: pn.fetch_panel_parallel(coord, self.fov, again, 400, self.fetcher,
                                                                                 self.workers, prog), 900, "survey images"))
                 self.status.value = "&nbsp;Images done; finishing catalogue checks..."
@@ -1748,6 +1781,9 @@ class AletheiaApp:
             tb.on_click(self._safe(lambda _b, k=key: self._activate(k)))
             self.thumbs[key] = th
             strip.append(W.VBox([th, tb], layout=W.Layout(min_width=f"{self.THUMB + 6}px")))
+        if cells:       # Session 48: as many columns as needed to fit one screen
+            cols = max(2, math.ceil(math.sqrt(1.35 * len(cells))))
+            self.grid.layout.grid_template_columns = f"repeat({cols}, minmax(0, 1fr))"
         self.grid.children = cells or [W.HTML("<div class='al-empty'>No surveys chosen yet. Open Choose surveys "
                                               "(right) and tick a few, or press Show all.</div>")]
         self._live_ready = False  # ticks changed: Live sky must be redrawn when next shown
@@ -2463,6 +2499,8 @@ class AletheiaApp:
         finally:
             ok = self.mine_sol is not None and self.mine_sol is not before
             self._picture_state()
+            if ok:
+                self._sec("picture")
             if ok or self._next is None:      # (a new picture is waiting: its loading ring stays)
                 self._hook("solved" if ok else "failed")
 
@@ -2598,17 +2636,16 @@ class AletheiaApp:
         self.mine_points = (self.mine_points + [(m["ra"], m["dec"])])[-20:]
         self.size.value = f"{m['major10'] / 60.0:.2f}"
         import base64
-        png = base64.b64encode(me.picture(self.mine_sol, m, 300)).decode()
+        png = base64.b64encode(me.picture(self.mine_sol, m, 560)).decode()
         rows = "".join(f"<div>{t}</div>" for t in me.text_lines(m))
         self.mine_meas_out.clear_output()
         with self.mine_meas_out:
             from IPython.display import HTML, display
-            display(HTML(f"<div style='display:flex;gap:14px;align-items:flex-start;margin:6px 0 10px 0'>"
-                         f"<img src='data:image/png;base64,{png}' style='width:300px;border-radius:0'>"
-                         f"<div style='color:#E6E2D8;font-family:monospace;font-size:12px;line-height:1.7'>"
-                         f"<div style='color:#EC8442;margin-bottom:4px'>Measured on your image (candidate)</div>"
-                         f"{rows}<div style='color:#A3A8AE;margin-top:6px'>Blue: outer outline. Orange: ellipse at 10% "
+            display(HTML(f"<div class='ms'><img src='data:image/png;base64,{png}' alt='the measured nebula'>"
+                         f"<div class='ms-t'><h4>Measured on your image (candidate)</h4>"
+                         f"{rows}<div class='al-muted'>Blue: outer outline. Orange: ellipse at 10% "
                          f"of the peak, used as the size in the report and the submission pack.</div></div></div>"))
+        self._sec("measure")
         self.mine_status.value = "&nbsp;Measured. The size and outline are now used in the report and the pack."
         if self.mine_auto.value:
             self._analyse_at(m["ra"], m["dec"], None, "the measured centre", keep_size=True)
@@ -2684,12 +2721,29 @@ class AletheiaApp:
             pool.shutdown(wait=False, cancel_futures=True)   # never wait for a survey that does not answer
             self._field_panel = (tag, got, late)
         field, late = self._field_panel[1], self._field_panel[2]
-        if not any(p.get("status") == "ok" for p in field.values()):
+        if not any(p.get("status") == "ok" for p in field.values()) and not self._remote_surveys(centre, fov):
             raise ValueError("the surveys did not answer in time for the whole field; choose 'around the target'")
         view = up.waited(lambda: cm.build_field(sol, field, centre, fov, self.result["coord"], target_view["rows"], n=npx),
                          300, "comparing")
         view["late"] = late
         return view
+
+    def _remote_surveys(self, centre, fov):
+        """Session 48: every survey that covers the place, for Blink: (key, name, [addresses]). The pictures come straight
+        from CDS into the browser on the same sky grid (TAN, North up), so nothing waits for them here."""
+        from urllib.parse import urlencode
+        import aletheia_mirrors as mr
+        hosts = sorted(mr.HIPS2FITS, key=lambda h: h != mr.STATE["hips2fits"])
+        out = []
+        for x in self.registry:
+            if not x.get("hips_id") or (self.covered is not None and x["hips_id"] not in self.covered):
+                continue
+            q = dict(hips=x["hips_id"], width=800, height=800, fov=f"{fov / 60.0:.6f}", projection="TAN", coordsys="icrs",
+                     ra=f"{centre.ra.deg:.6f}", dec=f"{centre.dec.deg:.6f}", format="jpg")
+            if x["kind"] == "grey":
+                q["stretch"] = "asinh"
+            out.append((x["key"], x["label"], [f"{h}?{urlencode(q)}" for h in hosts]))
+        return out
 
     def _mine_compare(self):
         """Session 25: blink, fade and difference your image against the surveys of the analysed position."""
@@ -2701,7 +2755,8 @@ class AletheiaApp:
             return
         if not self._need_position("Compare"):
             return
-        if not any(p.get("status") == "ok" for p in (self.panel or {}).values()):
+        if not any(p.get("status") == "ok" for p in (self.panel or {}).values()) and not self._remote_surveys(
+                self.result["coord"], self.fov):
             self.mine_status.value = ("&nbsp;No survey images for this position yet: tick surveys on the left and "
                                       "press Analyse field, then Compare again")
             return
@@ -2733,21 +2788,25 @@ class AletheiaApp:
                 hl.log_problem("compare: upscale", exc)
         m = self._measure_here(self.result)
         size = (m["major10"] / 60.0) if m else (float(self.result["size"]) if self.result.get("size") else None)
+        centre = self._cmp_centre if view.get("whole") else self.result["coord"]
+        have = {k for k, _l, _p in view["surveys"]}
+        view["remote"] = [x for x in self._remote_surveys(centre, view["fov"]) if x[0] not in have]
         self.mine_cmp_out.clear_output()
         with self.mine_cmp_out:
             from IPython.display import HTML, display
             display(HTML(cm.html(view, abs(hash(time.time())) % 10 ** 8, size)))
-        self.mine_cmp_n = len(view["surveys"])      # Session 28: for the progress strip
+        self.mine_cmp_n = len(view["surveys"]) + len(view["remote"])      # Session 28: for the progress strip
+        self._sec("blink")
         bar = getattr(self, "_ws_cmp_bar", None)
         if bar is not None:
             bar.layout.display = "flex"
         late = view.get("late") or []
         seen = [lab for lab, c, v in view["rows"] if v == "clearly visible" and lab != "Your image"]
-        self.mine_status.value = ("&nbsp;Compared with " + str(len(view["surveys"])) + " survey images. "
+        self.mine_status.value = ("&nbsp;Blink has " + str(self.mine_cmp_n) + " surveys of this field. "
                                   + ("Already visible in: " + ", ".join(seen) if seen else
                                      "Not clearly visible in any grey optical or H-alpha survey here.")
                                   + (" Whole image." if view.get("whole") else "")
-                                  + (f" Too slow to answer, left out: {', '.join(late)}." if late else ""))
+                                  + (f" Still loading in Blink: {', '.join(late)}." if late else ""))
 
     def _starless_target(self):
         """(centre in display pixels, half width in pixels, what) for the star-removal view."""
@@ -2843,6 +2902,7 @@ class AletheiaApp:
         with self.mine_neb_out:
             from IPython.display import HTML, display
             display(HTML(sl.html(views, info, abs(hash(time.time())) % 10 ** 8, width=(680 if whole else 560))))
+        self._sec("stars")
         fl = info.get("flags") or {}
         warn = (f" <span style='color:#EC8442'>Check 'Where it was changed': {fl['brighter']} filled pixels came out "
                 f"brighter than their surroundings.</span>" if fl.get("brighter") else "")
@@ -2904,9 +2964,46 @@ class AletheiaApp:
                 return hint.ra.deg, hint.dec.deg, None, "the object named in the file name"
         return None
 
+    RUN_STEPS = (("Plate solve", "picture"), ("Object", "picture"), ("Measure", "measure"), ("Known or new", "field"),
+                 ("Central star", "star"), ("Against the surveys", "blink"), ("Stars and emission", "stars"),
+                 ("Report and pack", ""))
+
+    def _sec(self, name):
+        """Session 48: shows one process of the picture window (run, picture, measure, blink, stars)."""
+        try:
+            ch = getattr(self, "_ws_chrome", None)
+            if ch is not None:
+                ch.send({"sec": name})
+        except Exception:
+            pass
+
+    def _known_target(self, glow):
+        """Session 48: nothing clicked: when the glow belongs to a nebula that is already catalogued in the picture,
+        that nebula is the target (on 1 Jan 2027 Run all took the rim of StDr 1 for a new object)."""
+        sol = self.mine_sol
+        pns = [o for o in self.mine_known or [] if o.get("kind") in ("PN", "possible PN", "planetarynebulae.net")
+               and o.get("ra") is not None]
+        if not pns or sol is None:
+            return glow
+        import astropy.units as u
+        from astropy.coordinates import SkyCoord
+        if glow is None:
+            best = max(pns, key=lambda o: o.get("radius") or 0)
+        else:
+            g = SkyCoord(glow[0] * u.deg, glow[1] * u.deg)
+            sep = lambda o: g.separation(SkyCoord(o["ra"] * u.deg, o["dec"] * u.deg)).arcmin
+            near = [o for o in pns if sep(o) <= max(2.0 * (glow[2] or 0), 1.3 * (o.get("radius") or 0),
+                                                    min(6.0, 0.25 * min(sol["width_arcmin"], sol["height_arcmin"])))]
+            if not near:
+                return glow
+            best = min(near, key=lambda o: sep(o) - (0.5 if o.get("radius") else 0))
+        rad = 1.25 * best["radius"] if best.get("radius") else (glow[2] if glow else None)
+        return best["ra"], best["dec"], max(0.3, rad) if rad else None, f"{best['plain']}, catalogued in your picture"
+
     def _full_run(self):
         """Session 27 (master plan item 22): every step for one object, in order, each one allowed to fail
-        without stopping the others, then one summary card. Nothing is sent anywhere."""
+        without stopping the others, then one summary card. Nothing is sent anywhere. Session 48: every step is
+        listed from the start and its own view is shown as soon as it is ready."""
         import time
         if self._busy:
             self.mine_status.value = "&nbsp;Busy with another job: please wait for it to finish"
@@ -2915,9 +3012,11 @@ class AletheiaApp:
         steps = []
         file = self._run_file = str(self.mine_files.value or "")   # Session 47: results are named after this picture
 
-        def step(name, ok, note=""):
-            steps.append((name, ok, note))
+        def step(name, ok, note="", big="", show=None):
+            steps.append((name, ok, note, big))
             self._full_card(steps, time.time() - t0, running=True)
+            if show:
+                self._sec(show)
             up.tick()                          # Stop, or a new picture, ends the run between steps
         auto = self.mine_auto.value
         try:
@@ -2926,102 +3025,112 @@ class AletheiaApp:
                 self.mine_auto.value = False
                 self._mine_run()
                 if self.mine_sol is None or Path(self.mine_sol["path"]).name != Path(file).name:
-                    step("Plate solve", False, self.mine_status.value)
+                    step("Plate solve", False, self.mine_status.value, "not solved", show="run")
                     return
             sol = self.mine_sol
             pts, circ = list(self.mine_points), self.mine_circle
             self._clear_object(Path(file).name)
             self.mine_points, self.mine_circle = pts, circ
-            step("Plate solve", True, f"{sol['method']}; {sol['scale']:.2f}\"/px; field {sol['width_arcmin']:.1f}' x "
-                                      f"{sol['height_arcmin']:.1f}'")
+            step("Plate solve", True, f"{sol['scale']:.2f}\" per pixel. {sol['method']}",
+                 f"{sol['width_arcmin']:.1f}' × {sol['height_arcmin']:.1f}'", show="picture")
             # 2. the object
-            tgt = self._full_target() or self._smudge_target()
+            tgt = self._full_target() or self._known_target(self._smudge_target())
             if tgt is None:
                 step("Object", False, "no nebula-like glow found on its own: click the nebula on your image (or draw "
-                                      "a circle round it), then press Run everything again")
+                                      "a circle round it), then press Run all again", "nothing found", show="run")
                 return
             ra, dec, rad, how = tgt
             if rad is None:
                 self.mine_points = (self.mine_points + [(ra, dec)])[-20:]
+            else:                                # Session 48: Measure gets the same circle (it asked for a click)
+                self.mine_circle = (ra, dec, rad)
+                self.mine_points = (self.mine_points + [(ra, dec)])[-20:]
+                self.size.value = f"{2 * rad:.2f}"
             from astropy.coordinates import Angle
             import astropy.units as u_
-            step("Object", True, f"{how}: RA {Angle(ra * u_.deg).to_string(u_.hour, sep=':', precision=1)} "
-                                 f"Dec {Angle(dec * u_.deg).to_string(sep=':', precision=0, alwayssign=True)}"
-                                 + (f", circle {2 * rad:.1f}' across" if rad else ""))
+            step("Object", True, how[:1].upper() + how[1:] + (f". Circle {2 * rad:.1f}' across" if rad else ""),
+                 f"{Angle(ra * u_.deg).to_string(u_.hour, sep=':', precision=1, pad=True)} "
+                 f"{Angle(dec * u_.deg).to_string(sep=':', precision=0, alwayssign=True, pad=True)}")
             # 3. measure (then 4. the analysis runs at the measured centre)
             self.mine_auto.value = True
             self.result = None
             self._mine_measure()
             m = self.mine_meas
             if m is not None and self._measure_here(dict(coord=m["centre"])) is not None:
-                step("Measure", True, f"{m['major10']:.1f}\" x {m['minor10']:.1f}\" (10% of peak), PA {m['pa']:.0f} deg")
+                step("Measure", True, f"At 10% of the peak. Position angle {m['pa']:.0f} deg",
+                     f"{m['major10'] / 60:.1f}' × {m['minor10'] / 60:.1f}'" if m["major10"] >= 90 else
+                     f"{m['major10']:.0f}\" × {m['minor10']:.0f}\"")
             else:
-                step("Measure", False, self.mine_status.value.replace("&nbsp;", " ")[:200])
-                self._analyse_at(ra, dec, None, how)
+                step("Measure", False, re.sub("<[^>]+>", "", self.mine_status.value.replace("&nbsp;", " ")).strip()[:200],
+                     "not measured")
+                self._analyse_at(ra, dec, None, how, keep_size=rad is not None)
             r = self.result
             if r is None:
-                step("Survey and catalogue analysis", False, self.status.value[:200])
+                step("Known or new", False, self.status.value[:200], "no answer", show="run")
                 return
             import astropy.units as u
             from astropy.coordinates import SkyCoord
             off = r["coord"].separation(SkyCoord(ra * u.deg, dec * u.deg)).arcsec
             lim = max(120.0, 60.0 * (rad or 0) * 2, (m["major10"] if m is not None else 0))
             if off > lim:
-                step("Survey and catalogue analysis", False, f"the analysis on screen is for another position "
-                                                             f"({off / 60:.1f}' away): stopped so nothing is mixed up")
+                step("Known or new", False, f"the analysis on screen is for another position ({off / 60:.1f}' away): "
+                                            "stopped so nothing is mixed up", "stopped", show="run")
                 return
-            k = r["known"]
             best = (self.card or {}).get("best")
-            verdict = str(k["verdict"])
-            unchecked = "NOT CHECKED" in verdict.upper()
-            if unchecked:   # Session 44: a check that could not run is never shown as passed
-                verdict = "not checked (SIMBAD, HASH or VizieR did not answer: press Analyse again)"
-            step("Survey and catalogue analysis", not unchecked,
-                 f"{r['desc']['pn_g']}; known-object check: {verdict}" + (f"; evidence leans towards {best}" if best else ""))
+            level, word, line = known_level(r["known"])
+            step("Known or new", level != "none", f"{r['desc']['pn_g']}. {line}" + (f". Evidence leans towards {best}" if best else ""),
+                 word)
             # Session 44: the central star and white dwarf search, named in its own line
             try:
                 import aletheia_cspn as cs
-                stars = (r.get("cspn") or {}).get("stars") or []
+                cspn = r.get("cspn") or {}
+                stars = cspn.get("stars") or []
                 if stars:
                     line, why = cs.plain_summary(stars[0], len(stars))
                     wd = [x for x in stars if (x.get("p_wd") or 0) >= 0.75]
-                    step("Central star and white dwarf search", True,
-                         f"best of {len(stars)} Gaia stars: {line}" + (f" ({why})" if why else "")
-                         + (f"; {len(wd)} likely white dwarf(s) in the area" if wd else "; no likely white dwarf listed"))
+                    step("Central star", True, f"Best of {len(stars)} Gaia stars: {line}" + (f" ({why})" if why else "")
+                         + (f". {len(wd)} likely white dwarf(s) in the area" if wd else ". No likely white dwarf listed"),
+                         f"{len(wd)} white dwarf{'s' if len(wd) != 1 else ''}" if wd else f"{len(stars)} stars")
                 else:
-                    step("Central star and white dwarf search", False,
-                         "no Gaia star found in the search area (or Gaia did not answer)")
+                    step("Central star", False, str(cspn.get("error") or "No Gaia star in the search area"),
+                         "no answer" if cspn.get("error") else "none found")
+            except (up.StopRequested, KeyboardInterrupt):
+                raise
             except Exception as exc:
                 hl.log_problem("run everything: central star line", exc)
             # 5. compare with the surveys
             try:
-                view = self._compare_view()
-                seen = [lab for lab, c, v in view["rows"] if v == "clearly visible" and lab != "Your image"]
+                seen = [lab for lab, c, v in up.waited(self._target_rows, 300, "comparing")
+                        if v == "clearly visible" and lab != "Your image"]
                 self._mine_compare()
-                step("Your image against the surveys", True, ("already visible in " + ", ".join(seen)) if seen
-                     else "not clearly visible in any optical or H-alpha survey here")
+                n = getattr(self, "mine_cmp_n", None)
+                step("Against the surveys", bool(n), ("Already visible in " + ", ".join(seen)) if seen
+                     else "Not clearly visible in any optical or H-alpha survey here",
+                     f"{n} surveys" if n else "no survey images")
             except Exception as exc:
-                step("Your image against the surveys", False, " ".join(str(exc).split())[:160])
+                step("Against the surveys", False, " ".join(str(exc).split())[:160], "not compared")
             # 6. stars and emission
             try:
                 self._mine_starless()
                 fl = (self.mine_neb or {}).get("info", {}).get("flags") or {}
-                step("Stars and emission (viewing aids)", True,
-                     f"{len(fl.get('remnants', []))} small leftovers flagged" +
-                     (f"; WARNING {fl['brighter']} filled pixels brighter than their surroundings" if fl.get("brighter") else ""))
+                step("Stars and emission", self.mine_neb is not None,
+                     f"Viewing aids only. {len(fl.get('remnants', []))} small star leftovers" +
+                     (f", {fl['brighter']} filled pixels brighter than their surroundings" if fl.get("brighter") else ""),
+                     "views ready" if self.mine_neb is not None else "not made")
             except Exception as exc:
-                step("Stars and emission (viewing aids)", False, " ".join(str(exc).split())[:160])
+                step("Stars and emission", False, " ".join(str(exc).split())[:160], "not made")
             # 7. report and submission pack
             try:
                 self.last_pack = None
                 self._pack(offer=False)
                 lp = self.last_pack
-                step("Candidate report and submission pack", lp is not None,
-                     (f"Aletheia/results/packs/{Path(lp['zip']).name}" + (f"; still to do: {'; '.join(lp['todo'])}"
-                                                                          if lp['todo'] else "; checklist complete"))
-                     if lp else self.status.value[:200])
+                step("Report and pack", lp is not None,
+                     (Path(lp['zip']).name + ((". Still to do: " + "; ".join(t.split(".")[0] for t in lp['todo']))
+                                              if lp['todo'] else ". Checklist complete"))
+                     if lp else self.status.value[:200],
+                     (f"{len(lp['todo'])} to fill in" if lp["todo"] else "complete") if lp else "not made", show="run")
             except Exception as exc:
-                step("Candidate report and submission pack", False, " ".join(str(exc).split())[:160])
+                step("Report and pack", False, " ".join(str(exc).split())[:160], "not made", show="run")
         finally:
             self.mine_auto.value = auto
             if self._next is None:
@@ -3029,21 +3138,33 @@ class AletheiaApp:
             self._full_summary_file(steps, time.time() - t0)
 
     def _full_card(self, steps, secs, running):
-        rows = "".join(
-            f"<div style='display:flex;gap:10px;padding:3px 0'><span style='width:18px;color:"
-            f"{'#8CC084' if ok else '#EC8442'}'>{'&#10003;' if ok else '!'}</span><span style='width:250px'>{name}</span>"
-            f"<span style='color:#A3A8AE'>{note}</span></div>" for name, ok, note in steps)
-        head = ("Running..." if running else "Stopped" if self._stop_req else ("Done" if all(ok for _, ok, _ in steps) else "Done, with steps to look at"))
+        """Session 48: the run as eight glass tiles, all there from the start; each opens its own view."""
+        done = {st[0]: st for st in steps}
+        cur = next((n for n, _ in self.RUN_STEPS if n not in done), None) if running else None
+        tiles = []
+        for name, go in self.RUN_STEPS:
+            _n, ok, note, big = done.get(name, (name, None, "", ""))
+            state = "on" if name == cur else "todo" if ok is None else "ok" if ok else "look"
+            note = re.sub("<[^>]+>", "", str(note).replace("&nbsp;", " ")).strip()
+            neon = ""
+            if name == "Known or new" and ok is not None and self.result is not None:
+                neon = " nv-" + known_level(self.result["known"])[0]
+            big = big or ("working" if state == "on" else "waiting" if running else "not run")
+            tiles.append(f"<div class='rt {state}{neon}' data-go='{go if ok is not None else ''}' title='{html_escape(note)}'>"
+                         f"<div class='rt-h'><i></i>{name}</div><div class='rt-b'>{html_escape(big)}</div>"
+                         f"<div class='rt-n'>{html_escape(note)}</div></div>")
+        n_ok, look = sum(1 for st in steps if st[1]), [st for st in steps if not st[1]]
+        head = (f"Working on step {min(len(steps) + 1, 8)} of 8" if running else "Stopped" if self._stop_req else
+                "All done" if not look and len(steps) == 8 else f"Done, {len(look) or 'some'} to look at")
         self.mine_all_out.clear_output(wait=True)
         with self.mine_all_out:
             from IPython.display import HTML, display
-            display(HTML(f"<div style='font-family:-apple-system,Segoe UI,sans-serif;color:#E6E2D8;font-size:12px;"
-                         f"background:rgba(28,28,30,0.62);border:1px solid rgba(255,255,255,0.08);border-radius:0;"
-                         f"padding:12px 16px;margin:8px 0'><div style='color:#EC8442;margin-bottom:6px'>Run everything on "
-                         f"{html_escape(Path(self._run_file).stem)}: "
-                         f"{head} ({secs:.0f} s)</div>{rows}<div style='color:#A3A8AE;margin-top:8px'>Nothing has been "
-                         f"sent. Every result is a candidate assessment; the views of stars and emission are viewing "
-                         f"aids only.</div></div>"))
+            display(HTML(f"<div class='runcard'><div class='rc-h'><div><span class='rc-k'>Run everything on</span>"
+                         f"<b>{html_escape(Path(self._run_file).stem)}</b></div><div class='rc-s {'on' if running else 'end'}'>"
+                         f"{head}<span>{secs:.0f} s</span></div></div>"
+                         f"<div class='rc-p'><u style='width:{100 * len(steps) / 8:.0f}%'></u></div>"
+                         f"<div class='rc-g'>{''.join(tiles)}</div>"
+                         "<div class='rc-f'>Nothing has been sent. Every result is a candidate assessment.</div></div>"))
 
     def _full_summary_file(self, steps, secs):
         try:
@@ -3051,7 +3172,7 @@ class AletheiaApp:
             lines = [f"Aletheia full run, {dt.datetime.now():%Y-%m-%d %H:%M}, {secs:.0f} s",
                      f"Image: {self._run_file}", ""]
             lines += [f"[{'ok' if ok else '!!'}] {name}: {' '.join(str(note).replace('&nbsp;', ' ').split())}"
-                      for name, ok, note in steps]
+                      for name, ok, note, *_ in steps]
             out = self.base / "results" / "full_runs"
             out.mkdir(parents=True, exist_ok=True)
             stem = Path((self._run_file or "image")).stem
@@ -3206,6 +3327,7 @@ class AletheiaApp:
                 self.pos.value = self._pos_auto = f"{d['ra_hms']} {d['dec_dms']}"
             if got is not None:
                 self._circle_window(got)
+                self._sec("picture")          # under the window: your picture, not the circle's last step
                 self.mine_status.value = (f"&nbsp;{got['name']} is open in its own window over {html_escape(pname)}. "
                                           "Minimise it to see your original picture and its details; close it when "
                                           "done (its picture stays in your image list).")

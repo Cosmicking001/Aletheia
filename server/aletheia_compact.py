@@ -138,5 +138,5 @@ def compact_evidence(coord, size_arcmin, querier=None):
         try:
             out[key] = fn(coord, querier)
         except Exception as exc:
-            out[key] = dict(status=f"query failed: {' '.join(str(exc).split())[:60]}")
+            out[key] = dict(status="not checked (VizieR did not answer)")
     return out

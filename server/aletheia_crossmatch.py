@@ -460,6 +460,20 @@ def check_known(coord, size_arcmin=None, own=None, exclude_own_id=None, zone_ove
                 local=any("local library" in str(f.get("source", "")) for f in found) or offline)
 
 
+def check_lists(coord, size_arcmin=None, own=None):
+    """Session 48: only the lists on this computer (planetarynebulae.net, HASH copy, your own catalogue). Used when no
+    website and no sky library answers: a match here is certain, no match here means nothing."""
+    zone, search = zones(size_arcmin)
+    found = sorted([dict(source=e["source"], category=e.get("category", "KNOWN CANDIDATE"), name=e["name"],
+                         status=e.get("status", ""), pn_g=e.get("pn_g", ""), sep_arcmin=coord.separation(e["coord"]).arcmin,
+                         radius_arcmin=e.get("radius_arcmin"), entry=e)
+                    for e in EXTRA if coord.separation(e["coord"]).arcmin <= max(search, NEARBY_ARCMIN)], key=lambda f: f["sep_arcmin"])
+    inside = [f for f in found if f["sep_arcmin"] <= max(zone, (f["radius_arcmin"] or 0) + POSITION_TOLERANCE_ARCMIN)]
+    verdict = max((f["category"] for f in inside), key=lambda c: RANK[c], default="NO MATCH")
+    return dict(verdict=verdict, galaxies=[], zone_arcmin=zone, search_arcmin=search, inside=inside,
+                nearby=[f for f in found if f not in inside], own=match_own(coord, zone, own, None), offline=True, local=True)
+
+
 def identify(known, official=None):
     """Plain identity of a known object at this position: its name, classification, PN G name and SIMBAD
     entry. Returns (title, lines); title is None when nothing is catalogued in the zone."""

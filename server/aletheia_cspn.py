@@ -345,6 +345,37 @@ def score(stars, size_arcmin):
     return final
 
 
+ONLINE_DETAIL_S = 45      # Session 48: with your own Gaia files the stars are known at once; the web only adds details
+
+
+def _online_details(stars, coord, r, steps):
+    """The online catalogues asked at the same time, each on its own copy of the stars, for at most ONLINE_DETAIL_S:
+    what has arrived is added, the rest is named. (They used to run one after the other and a slow site cost the
+    whole central-star search.)"""
+    import copy
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    pool, t0, notes = ThreadPoolExecutor(max_workers=len(steps)), time.time(), []
+    jobs, before = [], copy.deepcopy(stars)
+    for step in steps:
+        mine = copy.deepcopy(stars)
+        jobs.append((step, mine, pool.submit(step, mine, coord, r, None)))
+    for step, mine, job in jobs:
+        name = step.__name__.replace("add_", "").replace("_", " ")
+        try:
+            job.result(timeout=max(0.1, ONLINE_DETAIL_S - (time.time() - t0)))
+        except Exception as exc:
+            why = " ".join(str(exc).split())[:80] or f"no answer within {ONLINE_DETAIL_S} s"
+            notes.append(f"{name}: not checked ({why})")
+            continue
+        for st, was, new in zip(stars, before, mine):      # only what this catalogue changed
+            for k, v in new.items():
+                if k != "coord" and (k not in was or was[k] != v):
+                    st[k] = v
+    pool.shutdown(wait=False, cancel_futures=True)
+    return notes
+
+
 def find_central_stars(coord, size_arcmin=None, querier=None):
     r = search_radius_arcsec(size_arcmin)
     stars = gaia_stars(coord, r, querier)
@@ -352,7 +383,10 @@ def find_central_stars(coord, size_arcmin=None, querier=None):
     if stars:
         # each online catalogue is optional: with local Gaia the stars are known even when CDS is down
         notes = []
-        for step in (add_white_dwarfs, add_cspn_catalogues, add_distances, add_ultraviolet):
+        steps = (add_white_dwarfs, add_cspn_catalogues, add_distances, add_ultraviolet)
+        if querier is None and any(st.get("local") for st in stars):
+            notes, steps = _online_details(stars, coord, r, steps), ()
+        for step in steps:
             try:
                 step(stars, coord, r, querier)
             except Exception as exc:

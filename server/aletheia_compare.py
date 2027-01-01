@@ -202,90 +202,102 @@ def build_field(sol, field_panel, centre, fov, target, rows, n=800):
 
 
 def html(view, uid, size_arcmin=None, width=460):
-    """The blink / fade / difference viewer (plain HTML and JavaScript, works in Colab and the web edition)."""
+    """The blink / fade / difference viewer (plain HTML and JavaScript, works in Colab and the web edition).
+    Session 48: every survey of the field is in the list. view["remote"]: (key, name, [addresses]) of pictures that the
+    browser loads itself on the same sky grid; they arrive in the background, the ones already here come first."""
     import json
     fov = view["fov"]
-    if view.get("whole"):
-        width = max(width, 640)
-    if view.get("up"):   # Session 44b: an enlarged view is shown larger
-        width = max(width, 760)
-    r = (0.5 * float(size_arcmin) / fov * width) if size_arcmin else (0.06 * width if not view.get("whole") else 10)
+    r = 50.0 * float(size_arcmin) / fov if size_arcmin else (6.0 if not view.get("whole") else 1.6)   # per cent
     rx, ry = view.get("ring") or (0.5, 0.5)
-    opts = "".join(f"<option value='{i}'>{lab}</option>" for i, (_, lab, _) in enumerate(view["surveys"]))
+    sets = [dict(l=lab, u=[png]) for _, lab, png in view["surveys"]] + [dict(l=lab, u=u) for _, lab, u in view.get("remote") or []]
+    opts = "".join(f"<option value='{i}'>{x['l']}</option>" for i, x in enumerate(sets))
     dopts = "".join(f"<option value='{i}'>{lab}</option>" for i, (_, lab, _) in enumerate(view["diffs"]))
-    data = json.dumps(dict(mine=view["mine"], s=[p for _, _, p in view["surveys"]], d=[p for _, _, p in view["diffs"]]))
+    data = json.dumps(dict(mine=view["mine"], s=sets, d=[p for _, _, p in view["diffs"]]))
     rows = "".join(
-        f"<tr><td style='padding:2px 10px 2px 0'>{lab}</td><td style='text-align:right;padding-right:10px'>"
-        f"{'' if not np.isfinite(c) else f'{c:+.2f}'}</td><td style='color:"
-        f"{'#8CC084' if v == 'clearly visible' else '#E8C46A' if v == 'faint' else '#A3A8AE'}'>{v}</td></tr>"
+        f"<tr><td>{lab}</td><td class='n'>{'' if not np.isfinite(c) else f'{c:+.2f}'}</td>"
+        f"<td class='{'v1' if v == 'clearly visible' else 'v2' if v == 'faint' else 'v0'}'>{v}</td></tr>"
         for lab, c, v in view["rows"])
-    btn = ("background:#15181B;color:#E6E2D8;border:1px solid #33383F;border-radius:0;padding:6px 12px;"
-           "font-size:12px;cursor:pointer;margin-right:6px")
     uid = str(uid)
-    diff_html = (f"<select id='d{uid}' style='background:#15181B;color:#E6E2D8;border-radius:0;padding:4px'>"
-                 f"{dopts}</select> <button id='dv{uid}' style='{btn}'>Show difference</button>"
-                 if view["diffs"] else "<span style='color:#A3A8AE'>no grey survey here for a difference</span>")
+    diff_html = (f"<div class='bk-l'>Difference</div><div class='bk-r'><select id='d{uid}'>{dopts}</select>"
+                 f"<button id='dv{uid}'>Show</button></div>" if view["diffs"] else "")
     return f"""
-<div id='cmp{uid}' style='font-family:-apple-system,Segoe UI,sans-serif;color:#E6E2D8;font-size:12px'>
- <div style='display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start'>
-  <div>
-   <div style='position:relative;width:{width}px;height:{width}px;background:#000;border-radius:0;overflow:hidden'>
-    <img id='b{uid}' style='position:absolute;inset:0;width:100%;height:100%;image-rendering:auto'>
-    <img id='t{uid}' style='position:absolute;inset:0;width:100%;height:100%;opacity:1'>
-    <svg style='position:absolute;inset:0' width='{width}' height='{width}'>
-     <circle cx='{rx * width:.1f}' cy='{ry * width:.1f}' r='{max(6, r * 1.35):.1f}' fill='none' stroke='#E5484D' stroke-width='1.2' stroke-dasharray='5 3'/>
-     <text x='{width - 22}' y='18' fill='#E6E2D8' font-size='11'>N&#8593;</text>
-     <text x='6' y='18' fill='#E6E2D8' font-size='11'>&#8592;E</text>
-    </svg>
-    <div id='l{uid}' style='position:absolute;left:8px;bottom:6px;background:rgba(0,0,0,0.55);padding:2px 6px;border-radius:0'></div>
-   </div>
-   <div style='margin-top:8px'>
-    <select id='s{uid}' style='background:#15181B;color:#E6E2D8;border-radius:0;padding:4px'>{opts}</select>
-    <button id='bk{uid}' style='{btn}'>Blink</button>
-    <span style='color:#A3A8AE'>fade</span>
-    <input id='f{uid}' type='range' min='0' max='100' value='100' style='width:130px;vertical-align:middle'>
-   </div>
-   <div style='margin-top:6px'>{diff_html}</div>
-  </div>
-  <div style='max-width:420px;line-height:1.6'>
-   <div style='color:#EC8442;margin-bottom:4px'>Is it already visible in the surveys?</div>
-   <table style='border-collapse:collapse;color:#E6E2D8;font-size:12px'>{rows}</table>
-   <div style='color:#A3A8AE;margin-top:8px'>Contrast inside the dashed ring (stars covered), in units of the
+<div id='cmp{uid}' class='bk'>
+ <style>
+ .bk {{ display:flex; gap:18px; align-items:flex-start; color:#E6E2D8; font-size:13px; }}
+ .bk-v {{ position:relative; flex:0 1 auto; width:min(58%, 620px, calc(100vh - 282px)); aspect-ratio:1; background:#000; border-radius:8px; overflow:hidden; }}
+ .bk-v img {{ position:absolute; inset:0; width:100%; height:100%; }} .bk-v svg {{ position:absolute; inset:0; width:100%; height:100%; }}
+ .bk-t {{ position:absolute; left:10px; bottom:9px; background:rgba(0,0,0,.62); padding:3px 10px; border-radius:11px; font-size:12.5px; }}
+ .bk-n {{ position:absolute; top:8px; font-size:12px; text-shadow:0 1px 3px #000; }}
+ .bk-c {{ flex:1 1 230px; min-width:215px; max-width:420px; max-height:calc(100vh - 276px); overflow-y:auto; overflow-x:hidden; }} .bk-l {{ color:#A3A8AE; margin:0 0 5px; }}
+ .bk-r {{ display:flex; gap:8px; align-items:center; margin-bottom:12px; }} .bk-r select {{ flex:1 1 auto; min-width:0; }}
+ .bk-f {{ display:grid; grid-template-columns:auto 1fr auto; gap:9px; align-items:center; margin-bottom:12px; }} .bk-f input {{ width:100%; }}
+ .bk table {{ border-collapse:collapse; width:100%; }} .bk td {{ padding:1px 8px 1px 0; text-align:left; white-space:nowrap; font-size:12.5px; }} .bk td.n {{ text-align:right; }}
+ .bk .v1 {{ color:#8CC084; }} .bk .v2 {{ color:#E8C46A; }} .bk .v0 {{ color:#A3A8AE; }} .bk details {{ margin-top:10px; color:#A3A8AE; line-height:1.5; }}
+ .bk summary {{ cursor:pointer; }} .bk-w {{ color:#A3A8AE; font-size:12px; min-height:17px; margin:-6px 0 8px; }}
+ </style>
+ <div class='bk-v'>
+  <img id='b{uid}' alt=''><img id='t{uid}' alt=''>
+  <svg viewBox='0 0 100 100'><circle cx='{100 * rx:.2f}' cy='{100 * ry:.2f}' r='{max(1.3, r * 1.35):.2f}' fill='none' stroke='#E5484D' stroke-width='1.3' stroke-dasharray='5 3' vector-effect='non-scaling-stroke'/></svg>
+  <span class='bk-n' style='right:10px'>N&#8593;</span><span class='bk-n' style='left:10px'>&#8592;E</span>
+  <div id='l{uid}' class='bk-t'></div>
+ </div>
+ <div class='bk-c'>
+  <div class='bk-l'>Survey (<span id='n{uid}'></span>)</div>
+  <div class='bk-r'><select id='s{uid}'>{opts}</select><button id='pv{uid}' title='Previous survey'>&#9664;</button><button id='nx{uid}' title='Next survey'>&#9654;</button></div>
+  <div class='bk-w' id='w{uid}'></div>
+  <div class='bk-f'><span>Survey</span><input id='f{uid}' type='range' min='0' max='100' value='100' aria-label='Fade between the survey and your image'><span>Your image</span></div>
+  <div class='bk-r'><button id='bk{uid}'>Blink</button><button id='hf{uid}'>Half and half</button></div>
+  {diff_html}
+  <div class='bk-l'>Is it already visible in the surveys?</div>
+  <table>{rows}</table>
+  <details><summary>What the numbers mean</summary>Contrast inside the dashed ring (stars covered), in units of the
    sky noise: {SEEN:g} or more clearly visible, {FAINT:g} to {SEEN:g} faint, below {FAINT:g} not seen.
-   Your image covers {100 * view['coverage']:.0f}% of this {fov:.1f}' field.<br>
+   Your image covers {100 * view['coverage']:.0f}% of this {fov:.1f}' field.
    {("Enlarged x" + str(view["up"]) + ": your full-resolution pixels and the surveys, clamped cubic (smoother, no new "
-     "detail, no sharpening, no AI, no rings round stars).<br>") if view.get("up") else ""}
-   Blink: your image and the survey in turn. Fade: your image over the survey. Difference: bright =
-   more light in your image, dark = more in the survey (different filters and depth: a guide for the eye,
-   not a measurement).</div>
-  </div>
+     "detail, no sharpening, no AI, no rings round stars).") if view.get("up") else ""}
+   Difference: bright means more light in your image, dark more in the survey (a guide for the eye, not a measurement).</details>
  </div>
 </div>
 <script>
 (function(){{
- const D = {data};
- const b = document.getElementById('b{uid}'), t = document.getElementById('t{uid}');
- const s = document.getElementById('s{uid}'), f = document.getElementById('f{uid}');
- const lab = document.getElementById('l{uid}'), bk = document.getElementById('bk{uid}');
- const dsel = document.getElementById('d{uid}'), dv = document.getElementById('dv{uid}');
+ const D = {data}, $ = (k) => document.getElementById(k + '{uid}');
+ const b = $('b'), t = $('t'), s = $('s'), f = $('f'), lab = $('l'), bk = $('bk'), dsel = $('d'), dv = $('dv');
  let timer = null, diff = false;
+ const st = D.s.map((x) => ({{ src: x.u[0].startsWith('data:') ? x.u[0] : null, bad: false, job: null }}));
+ const name = (i) => D.s[i] ? D.s[i].l : 'no survey';
+ // a picture from the survey server: the first address, then the second machine
+ function load(i) {{ const x = st[i]; if (!x || x.src) return Promise.resolve(); if (x.job) return x.job;
+  x.bad = false; x.job = new Promise((done) => {{ let k = 0; const go = () => {{ const im = new Image(); let over = false;
+    const end = (ok) => {{ if (over) return; over = true; clearTimeout(late); if (ok) {{ x.src = im.src; x.job = null; done(); }} else if (++k < D.s[i].u.length) go(); else {{ x.bad = true; x.job = null; done(); }} note(); }};
+    const late = setTimeout(() => end(false), 45000); im.onload = () => end(true); im.onerror = () => end(false); im.src = D.s[i].u[k]; }}; go(); }});
+  return x.job; }}
+ function note() {{ if (!b.isConnected) return; const n = st.filter((x) => x.src).length; $('n').textContent = n < st.length ? n + ' of ' + st.length + ' loaded' : st.length + ' loaded';
+  [...s.options].forEach((o, i) => {{ o.textContent = name(i) + (st[i].src ? '' : st[i].bad ? ' (no answer)' : ' (loading)'); }}); show(); }}
  function show() {{
   if (diff) {{ b.src = D.d[+dsel.value]; t.style.opacity = 0; lab.textContent = dsel.options[dsel.selectedIndex].text; return; }}
-  b.src = D.s[+s.value] || ''; t.src = D.mine; t.style.opacity = f.value / 100;
-  lab.textContent = f.value > 50 ? 'Your image' : s.options[s.selectedIndex].text;
+  const i = +s.value || 0, x = st[i], v = +f.value;
+  if (x && x.src) {{ if (b.src !== x.src) b.src = x.src; b.style.visibility = ''; }} else b.style.visibility = 'hidden';
+  $('w').textContent = !x ? 'No survey covers this field' : x.src ? '' : x.bad ? 'The survey server did not answer. Choose it again to retry.' : 'Loading ' + name(i) + ' from the survey server...';
+  if (!t.src) t.src = D.mine; t.style.opacity = v / 100;
+  lab.textContent = v >= 100 ? 'Your image' : v <= 0 ? name(i) : 'Your image ' + v + '% over ' + name(i);
  }}
- s.onchange = () => {{ diff = false; show(); }};
- f.oninput = () => {{ diff = false; show(); }};
- bk.onclick = () => {{
-  diff = false;
-  if (timer) {{ clearInterval(timer); timer = null; bk.textContent = 'Blink'; f.value = 100; show(); return; }}
-  bk.textContent = 'Stop'; let on = true;
-  timer = setInterval(() => {{ on = !on; f.value = on ? 100 : 0; show(); }}, 700);
- }};
- if (dv) dv.onclick = () => {{ if (timer) {{ clearInterval(timer); timer = null; bk.textContent = 'Blink'; }} diff = !diff;
-   dv.textContent = diff ? 'Back to images' : 'Show difference'; show(); }};
+ const stop = () => {{ if (timer) {{ clearInterval(timer); timer = null; bk.textContent = 'Blink'; }} }};
+ const undiff = () => {{ if (diff) {{ diff = false; dv.textContent = 'Show'; }} }};
+ const pick = () => {{ undiff(); if (!timer && +f.value >= 100) f.value = 50; show(); load(+s.value).then(show); }};
+ s.onchange = pick;
+ const move = (d) => {{ if (!st.length) return; s.value = (+s.value + d + st.length) % st.length; pick(); }};
+ $('pv').onclick = () => move(-1); $('nx').onclick = () => move(1);
+ f.oninput = () => {{ stop(); undiff(); show(); }};
+ $('hf').onclick = () => {{ stop(); undiff(); f.value = 50; show(); }};
+ bk.onclick = () => {{ undiff(); if (timer) {{ stop(); f.value = 100; show(); return; }}
+  bk.textContent = 'Stop blinking'; let on = true;
+  timer = setInterval(() => {{ if (!b.isConnected) {{ clearInterval(timer); return; }} on = !on; f.value = on ? 100 : 0; show(); }}, 700); }};
+ if (dv) dv.onclick = () => {{ stop(); diff = !diff; dv.textContent = diff ? 'Back' : 'Show'; show(); }};
  if (dsel) dsel.onchange = () => {{ if (diff) show(); }};
- show();
+ note();
+ const todo = st.map((x, i) => i).filter((i) => !st[i].src);      // the rest arrive behind, three at a time
+ const next = () => {{ const i = todo.shift(); if (i === undefined || !b.isConnected) return; load(i).then(next); }};
+ next(); next(); next();
 }})();
 </script>"""
 

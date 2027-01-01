@@ -46,7 +46,7 @@ def _probe_url(kind, host):
     if kind == "simbad":
         return f"https://{host}/simbad/sim-tap/availability"
     if kind == "vizier":
-        return f"https://{host}/viz-bin/VizieR"
+        return f"https://{host}/viz-bin/votable?-source=II/328/allwise&-c=83.82-5.39&-c.rs=5&-out.max=1"   # a real query, not the front page
     return host.rsplit("/hips-image-services", 1)[0] + "/hips-image-services/hips2fits"
 
 
@@ -70,6 +70,7 @@ def choose(get=None, progress=None):
         for kind, hosts in (("simbad", SIMBAD), ("vizier", VIZIER), ("hips2fits", HIPS2FITS)):
             alive = [h for h in hosts if ok[(kind, h)]]
             STATE[kind] = alive[0] if alive else hosts[0]
+            STATE[kind + "_alive"] = alive
             STATE[kind + "_down"] = not alive
         STATE["when"], STATE["checked"] = time.time(), True
         _apply()
@@ -105,6 +106,12 @@ def _apply():
         hips2fits.server = STATE["hips2fits"]
     except Exception:
         pass
+
+
+def other_cutouts():
+    """Session 48: point the survey cutouts at the other Strasbourg machine (used for a second try)."""
+    STATE["hips2fits"] = next((h for h in HIPS2FITS if h != STATE["hips2fits"]), HIPS2FITS[0])
+    _apply()
 
 
 def _save():
@@ -166,7 +173,23 @@ def install(base=None, wait=False):
                 if "vizier_server" not in k:
                     self.VIZIER_SERVER = STATE["vizier"]
 
+            ask = VizierClass.query_region
+
+            def query_region(self, *a, **k):
+                """Session 48: a VizieR site that fails one request (404, time-out) is followed by the next that answers."""
+                try:
+                    return ask(self, *a, **k)
+                except Exception:
+                    for host in [h for h in STATE.get("vizier_alive") or [] if h != self.VIZIER_SERVER][:2]:
+                        try:
+                            self.VIZIER_SERVER = host
+                            return ask(self, *a, **k)
+                        except Exception:
+                            continue
+                    raise
+
             SimbadClass.__init__, VizierClass.__init__ = simbad_init, vizier_init
+            VizierClass.query_region = query_region
             SimbadClass._aletheia_mirrors = True
     except Exception:
         pass

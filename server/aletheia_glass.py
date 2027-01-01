@@ -192,6 +192,60 @@ ON .ws-status .al-loader img { position:absolute; inset:3px; width:16px !importa
 .ws-solve b { font-size:20px; font-weight:600; } .ws-solve .say { font-size:13.5px; color:#D6DADE; max-width:560px; min-height:20px; margin-top:4px; }
 .ws-solve small { font-size:13px; color:#A5ABB2; margin-top:3px; font-variant-numeric:tabular-nums; }
 
+/* ---- Session 48: the quiet silver edge (workspace, actions, window bar): one faint glint, slowly travelling ---- */
+ON .ws-body button, ON .ws-acts button, ON .ws-secs button, ON .ws-wt button:not(.ws-go-image):not(.ws-go-field), ON .ws-cw-body button {
+  position:relative; border-radius:15px !important; border:0 !important; color:#EDEFF1 !important;
+  background:radial-gradient(ellipse 70% 50% at 50% 0,rgba(255,255,255,.12),transparent),linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.035) 50%,rgba(255,255,255,.07)) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.17),inset 0 -1px 0 rgba(255,255,255,.06),0 2px 6px rgba(0,0,0,.35) !important; }
+ON .ws-body button:hover, ON .ws-acts button:hover, ON .ws-secs button:hover, ON .ws-wt button:not(.ws-go-image):not(.ws-go-field):hover {
+  background:radial-gradient(ellipse 70% 50% at 50% 0,rgba(255,255,255,.2),transparent),linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07) 50%,rgba(255,255,255,.11)) !important; }
+ON .ws-body button:active, ON .ws-acts button:active, ON .ws-secs button:active { transform:scale(.97); }
+ON .ws-body button::after, ON .ws-acts button::after, ON .ws-secs button.has::after, ON .ws-wt button:not(.ws-go-image):not(.ws-go-field)::after {
+  content:""; position:absolute; inset:0; border-radius:inherit; padding:1px; pointer-events:none;
+  background:linear-gradient(100deg,rgba(214,220,230,.16) 0 30%,rgba(238,242,250,.62) 44%,rgba(170,186,214,.34) 52%,rgba(214,220,230,.16) 66% 100%) 0 0/300% 100%;
+  -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  animation:wsSilver 15s linear infinite; }
+ON .ws-acts button:nth-child(2n)::after, ON .ws-secs button:nth-child(2n)::after { animation-delay:-5s; } ON .ws-acts button:nth-child(3n)::after, ON .ws-secs button:nth-child(3n)::after { animation-delay:-10s; }
+@keyframes wsSilver { from { background-position:150% 0; } to { background-position:-150% 0; } }
+.aletheia.ws.night .ws-body button, .aletheia.ws.night .ws-acts button, .aletheia.ws.night .ws-secs button, .aletheia.ws.night .ws-cw-body button { background:#1F0909 !important; color:#D9534D !important; box-shadow:inset 0 0 0 1px #3A1212 !important; }
+.aletheia.ws.night .ws-body button::after, .aletheia.ws.night .ws-acts button::after, .aletheia.ws.night .ws-secs button::after, .aletheia.ws.night .ws-wt button::after { display:none !important; }
+
+/* ---- the run card: eight glass tiles ---- */
+.runcard { max-width:1180px; font-size:13px; color:#E9EBED; }
+.rc-h { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; margin:2px 2px 9px; } .rc-h b { display:block; font:600 20px/1.2 "Aletheia Sora","Segoe UI",sans-serif; }
+.rc-k { font-size:12.5px; color:#A7ACB2; } .rc-s { font:600 13.5px "Aletheia Sora","Segoe UI",sans-serif; text-align:right; } .rc-s span { display:inline-block; margin-left:10px; font-weight:400; color:#A7ACB2; font-variant-numeric:tabular-nums; }
+.rc-p { height:4px; border-radius:3px; background:rgba(255,255,255,.09); overflow:hidden; margin-bottom:12px; } .rc-p u { display:block; height:100%; border-radius:3px; background:linear-gradient(90deg,#8E97A5,#F1F4F8); transition:width .6s; }
+.rc-g { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; } .rc-f { margin:10px 2px 0; font-size:12.5px; color:#A7ACB2; }
+.rt { position:relative; min-height:calc((100vh - 348px)/2); max-height:210px; box-sizing:border-box; overflow:hidden; padding:11px 14px 12px; border-radius:14px; background:radial-gradient(ellipse 80% 40% at 50% 0,rgba(255,255,255,.09),transparent),linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.035) 55%,rgba(255,255,255,.06));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.06),0 4px 14px rgba(0,0,0,.4); }
+.rt[data-go]:not([data-go=""]) { cursor:pointer; transition:transform .2s; } .rt[data-go]:not([data-go=""]):hover { transform:translateY(-2px); }
+.rt-h { display:flex; align-items:center; gap:8px; font-size:12.5px; color:#BEC3C9; } .rt-h i { width:9px; height:9px; border-radius:50%; flex:none; background:#57C45B; box-shadow:0 0 6px rgba(87,196,91,.5); }
+.rt-b { margin:5px 0 4px; font:600 15px/1.25 "Aletheia Sora","Segoe UI",sans-serif; color:#fff; font-variant-numeric:tabular-nums; }
+.rt-n { font-size:12.5px; line-height:1.42; color:#B4B9BF; display:-webkit-box; -webkit-line-clamp:5; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.rt.todo { opacity:.5; } .rt.todo .rt-h i { background:none; box-shadow:inset 0 0 0 1.5px #8A9098; } .rt.look .rt-h i { background:#EBA43A; box-shadow:0 0 6px rgba(235,164,58,.5); }
+.rt.on .rt-h i { background:#F3F5F8; animation:wsBob 1.1s ease-in-out infinite; box-shadow:0 0 9px rgba(255,255,255,.7); } .rt.on { box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(230,236,246,.30),0 4px 14px rgba(0,0,0,.4); }
+
+/* ---- verdict: neon glass. Red known, yellow listed or close by, green not catalogued, grey not checked ---- */
+.nv-known { --n:255,66,78; } .nv-maybe { --n:255,214,48; } .nv-new { --n:56,255,140; } .nv-none { --n:160,168,178; }
+.aletheia.ws .al-card.nv { position:relative; margin:14px 14px 4px !important; padding:15px 17px 16px !important; border:0 !important; border-radius:16px !important; animation:none;
+  background:radial-gradient(ellipse 90% 60% at 50% 0,rgba(var(--n),.17),transparent 75%),linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.03) 55%,rgba(255,255,255,.06)) !important;
+  box-shadow:inset 0 0 0 1.5px rgba(var(--n),.95),inset 0 0 16px rgba(var(--n),.26),0 0 9px rgba(var(--n),.55),0 0 28px rgba(var(--n),.28) !important; }
+.aletheia.ws .al-card.nv-none { box-shadow:inset 0 0 0 1px rgba(var(--n),.6),inset 0 1px 0 rgba(255,255,255,.3) !important; }
+.nv-k { display:flex; align-items:center; gap:9px; font:600 13px "Aletheia Sora","Segoe UI",sans-serif; color:rgb(var(--n)); text-shadow:0 0 11px rgba(var(--n),.75); }
+.nv-k i { width:10px; height:10px; border-radius:50%; background:rgb(var(--n)); box-shadow:0 0 9px 1px rgba(var(--n),.9); }
+.aletheia.ws .al-card.nv .al-title { margin:7px 0 0 !important; font-size:19px !important; line-height:1.28; color:#fff; } .nv-s { margin-top:6px; font-size:13.5px; line-height:1.5; color:#D9DCE0; }
+.rt.nv-known, .rt.nv-maybe, .rt.nv-new { box-shadow:inset 0 0 0 1.5px rgba(var(--n),.9),inset 0 0 14px rgba(var(--n),.22),0 0 14px rgba(var(--n),.34); } .rt.nv-known .rt-b, .rt.nv-maybe .rt-b, .rt.nv-new .rt-b { color:rgb(var(--n)); text-shadow:0 0 10px rgba(var(--n),.6); }
+.rt.nv-known .rt-h i, .rt.nv-maybe .rt-h i, .rt.nv-new .rt-h i { background:rgb(var(--n)); box-shadow:0 0 8px rgba(var(--n),.9); }
+.aletheia.ws .al-card.gc { margin:9px 14px 0 !important; padding:12px 15px 13px !important; border:0 !important; border-radius:14px !important; font-size:13.5px !important; overflow-wrap:anywhere;
+  background:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.03) 55%,rgba(255,255,255,.05)) !important; box-shadow:inset 0 1px 0 rgba(255,255,255,.17),inset 0 0 0 1px rgba(255,255,255,.045) !important; }
+.aletheia.ws .al-card.gc:last-child { margin-bottom:14px !important; } .aletheia.ws .al-card.gc h4 { font:600 13px "Aletheia Sora","Segoe UI",sans-serif !important; color:#F3F3F3 !important; margin:0 0 7px !important; }
+.vr { display:grid; grid-template-columns:98px 1fr; gap:10px; padding:4px 0; line-height:1.45; } .vr + .vr { border-top:1px solid rgba(255,255,255,.07); } .vr.one { grid-template-columns:1fr; }
+.vr span { color:#A7ACB2; } .vr b { font-weight:500; color:#EDEFF1; } .gc details { margin-top:7px; } .gc summary { cursor:pointer; color:#BEC3C9; font-size:13px; }
+.aletheia.ws.night .nv-known, .aletheia.ws.night .nv-maybe, .aletheia.ws.night .nv-new, .aletheia.ws.night .nv-none { --n:190,62,56; }
+.aletheia.ws.night .al-card.nv, .aletheia.ws.night .rt { background:#180707 !important; box-shadow:inset 0 0 0 1px #6E2622 !important; } .aletheia.ws.night .al-card.gc { background:#140606 !important; box-shadow:inset 0 0 0 1px #2C0D0D !important; }
+.aletheia.ws.night .runcard *, .aletheia.ws.night .al-card *, .aletheia.ws.night .ms *, .aletheia.ws.night .bk * { color:#D9534D !important; text-shadow:none !important; } .aletheia.ws.night .rt-h i, .aletheia.ws.night .nv-k i { background:#B2433E !important; box-shadow:none !important; }
+.aletheia.ws.night .rc-p u { background:#8E3330; }
+
 /* ---- a short notice under the toolbar ---- */
 .ws-notice { position:fixed; z-index:400; left:50%; top:92px; transform:translate(-50%,-12px); max-width:min(640px,90vw); padding:11px 20px; border-radius:22px;
   font:500 13.5px "Aletheia Sora","Segoe UI",system-ui,sans-serif; color:#F3F3F3; background:#30343A; box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 8px 26px rgba(0,0,0,.6);

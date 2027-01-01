@@ -52,7 +52,7 @@ async def main():
     log_size = log.stat().st_size if log.exists() else 0
     async with async_playwright() as p:
         b = await p.chromium.launch(args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader'])
-        pg = await (await b.new_context(viewport={"width": 1600, "height": 950})).new_page()
+        pg = await (await b.new_context(viewport={"width": 1396, "height": 702})).new_page()
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e) + " @ " + str(getattr(e, "stack", ""))[:300]))
         t = time.time()
@@ -120,11 +120,25 @@ async def main():
             await pg.wait_for_timeout(1500)
             await wait_idle(pg, 300)
             card = await pg.locator(".ws-win").first.inner_text()
-            check("Run everything on" in card and "no nebula-like glow" not in card,
+            check("Run everything on" in card and "nothing found" not in card,
                   "Run all with nothing clicked picks a target and runs")
+            # Session 48: one process at a time; each has its own button and fits the window
+            for k in ("run", "measure", "blink", "stars", "picture"):
+                b_ = pg.locator(f".ws-sec-{k}").first
+                if "has" in (await b_.get_attribute("class")).split():
+                    await b_.click()
+                    await pg.wait_for_timeout(250)
+                    over = await pg.evaluate("(() => { const e = document.querySelector('.ws-body.img'); return e.scrollHeight - e.clientHeight; })()")
+                    check(over <= 6, f"{k} fits the window ({over} px over)")
+            fit = await pg.evaluate("(() => { const g = document.querySelector('.ws-go'), n = document.querySelector('.ws-night-btn').getBoundingClientRect(); return [g.scrollWidth - g.clientWidth, n.right - innerWidth, document.documentElement.scrollHeight - innerHeight]; })()")
+            check(max(fit) <= 1, f"toolbar and page do not scroll ({fit})")
+            await pg.locator(".ws-sec-picture").first.click()
+            await pg.wait_for_timeout(300)
             q = pg.locator(".ws-win button[id^=Q]")
             if await q.count():
                 await q.first.click()
+                await pg.locator(".ws-sec-picture").first.click()
+                await pg.wait_for_timeout(250)
                 box = await pg.locator(".ws-win canvas[id^=M]").first.bounding_box()
                 await pg.mouse.click(box["x"] + box["width"] * 0.55, box["y"] + box["height"] * 0.5)
                 await pg.wait_for_timeout(400)
@@ -147,6 +161,8 @@ async def main():
                         await close.first.click()
                         await pg.wait_for_timeout(300)
             # click the middle of the picture, then every long job one after the other
+            await pg.locator(".ws-sec-picture").first.click()
+            await pg.wait_for_timeout(300)
             box = await pg.locator("canvas[id^=M]").first.bounding_box()
             await pg.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
             await pg.wait_for_timeout(500)
@@ -175,9 +191,13 @@ async def main():
             txt = await pg.locator("body").inner_text()
             check("Run everything on" in txt and w is not None, f"Run all card shown ({time.time() - t:.0f} s)")
             # the circle becomes its own picture
+            await pg.locator(".ws-sec-picture").first.click()
+            await pg.wait_for_timeout(300)
             q = pg.locator("button[id^=Q]")
             if await q.count():
                 await q.first.click()
+                await pg.locator(".ws-sec-picture").first.click()
+                await pg.wait_for_timeout(300)
                 box = await pg.locator("canvas[id^=M]").first.bounding_box()
                 await pg.mouse.click(box["x"] + box["width"] * 0.45, box["y"] + box["height"] * 0.5)
                 await pg.wait_for_timeout(400)
@@ -228,6 +248,16 @@ async def main():
                     check(False, "the Blink settings bar is shown after Compare")
             except Exception as exc:
                 check(False, f"Blink upscale: {str(exc)[:80]}")
+        # Session 48: a picture of a known nebula, nothing clicked: Run all must find it, measure it and say known
+        if await pg.locator(".ws-explorer select option", has_text="90.jpg").count():
+            await pg.locator(".ws-explorer select").first.select_option("90.jpg")
+            await pg.wait_for_timeout(600)
+            await pg.get_by_role("button", name="Run all", exact=True).first.click()
+            await pg.wait_for_timeout(1500)
+            await wait_idle(pg, 200)
+            says = await pg.locator(".ws-insp .al-card.nv").first.inner_text()
+            check("StDr 1" in says and await pg.locator(".ws-insp .nv-known").count() == 1, f"StDr 1 is recognised as known ({' '.join(says.split())})")
+            check("has" in (await pg.locator(".ws-sec-measure").first.get_attribute("class")).split(), "and measured without a click")
         check(not errs, "no browser errors" + (f": {errs[:3]}" if errs else ""))
         await pg.screenshot(path="/tmp/smoke_last.png")
         await b.close()

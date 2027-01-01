@@ -40,7 +40,7 @@ async def main(a, b):
         async def solved(name, wait=75):
             t = time.time()
             while time.time() - t < wait:
-                v = await pg.locator(".ws-win canvas[id^=M]").count() and await pg.locator(".ws-win canvas[id^=M]").first.is_visible()
+                v = await pg.locator(".ws-win canvas[id^=M]").count() and not await pg.locator(".ws-body.is-next").count()
                 s = await txt(".ws-win")
                 if v and name in s and "not solved yet" not in s:
                     return time.time() - t
@@ -86,7 +86,7 @@ async def main(a, b):
         while await busy() and time.time() - t < 300:
             await pg.wait_for_timeout(500)
         card = await txt(".ws-win")
-        check(f"Run everything on {Path(A).stem}" in card and "Done" in card, "its run ends under its own name")
+        check(f"Run everything on {Path(A).stem}" in " ".join(card.split()) and ("Done" in card or "All done" in card), "its run ends under its own name")
         await btn("Run all").click()
         await pg.wait_for_timeout(4000)
         t = time.time()

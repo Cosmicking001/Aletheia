@@ -1049,7 +1049,7 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    <button id="X{uid}">Clear pins</button>
    <label><input id="O{uid}" type="checkbox" checked> catalogued objects</label>
    <label title="RA/Dec grid with labels, compass and scale bar"><input id="R{uid}" type="checkbox" checked> grid</label>
-   &nbsp;wheel = zoom · drag = pan · click = pin
+   <span class="ws-hint">&nbsp;wheel = zoom · drag = pan · click = pin</span>
   </div>
   <div style="margin-bottom:6px;font-size:12px;color:#A3A8AE;display:flex;align-items:center;gap:8px">
    <button id="Q{uid}" title="Circle tool: click to place, or press and drag to draw it to the nebula's size">Circle</button>
@@ -1077,7 +1077,7 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
  const g = {cfg}, $ = (k) => document.getElementById(k + "{uid}") || {{style: {{}}, value: "", textContent: "", classList: {{add() {{}}, remove() {{}}, toggle() {{}}}}}};   // Session 44: a replaced viewer no longer throws
  const cv = $("M"), cx = cv.getContext("2d"), lp = $("L"), lx = lp.getContext("2d");
  const img = new Image();
- let s = 1, ox = 0, oy = 0, mouse = null, down = null, pins = [];
+ let U = 1, s = 1, ox = 0, oy = 0, mouse = null, down = null, pins = [];
  let circleMode = false, circ = null, rArc = 1.0;      // circle tool (Session 21): centre in image pixels, radius in arcmin
  function setR(v) {{ rArc = Math.min(Math.max(v, 0.05), g.rmax); $("Z").value = rArc; $("Y").textContent = "radius " + rArc.toFixed(2) + "'"; }}
  function idx(a, v) {{ let i = 0; while (i < a.length - 2 && a[i + 1] < v) i++; return i; }}
@@ -1104,11 +1104,12 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    return best ? best : [px, py];
  }}
  function draw() {{
+   {{ const R = cv.getBoundingClientRect(); U = R.width > 40 ? Math.min(2.2, Math.max(1, cv.width / R.width)) : 1; }}      // Session 48: labels keep their size when the picture is shown smaller
    cx.fillStyle = "#000"; cx.fillRect(0, 0, cv.width, cv.height);
    if (img.complete && img.naturalWidth) {{ cx.imageSmoothingEnabled = s < 2;
      cx.drawImage(img, ox, oy, cv.width / s, cv.height / s, 0, 0, cv.width, cv.height); }}
-   cx.strokeStyle = "#E8A33D"; cx.fillStyle = "#E8A33D"; cx.font = "12px 'IBM Plex Sans Condensed', -apple-system, 'Segoe UI', sans-serif";
-   if ($("O").checked) {{ cx.font = "11px 'IBM Plex Sans Condensed', -apple-system, 'Segoe UI', sans-serif"; const boxes = [];
+   cx.strokeStyle = "#E8A33D"; cx.fillStyle = "#E8A33D"; cx.font = (12 * U).toFixed(1) + "px 'IBM Plex Sans Condensed', -apple-system, 'Segoe UI', sans-serif";
+   if ($("O").checked) {{ cx.font = (11 * U).toFixed(1) + "px 'IBM Plex Sans Condensed', -apple-system, 'Segoe UI', sans-serif"; const boxes = [];
      g.known.forEach((o) => {{ const c = toCv(o.x, o.y); if (c[0] < -20 || c[1] < -20 || c[0] > cv.width + 20 || c[1] > cv.height + 20) return;
        cx.strokeStyle = cx.fillStyle = colour(o.kind); cx.beginPath();
        if (o.kind === "your catalogue") cx.rect(c[0] - 8, c[1] - 8, 16, 16); else cx.arc(c[0], c[1], 9, 0, 2 * Math.PI);
@@ -1121,10 +1122,10 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    if (circ) {{ const c = toCv(circ[0], circ[1]), R = rArc * 60 / g.scale * s;
      cx.save(); cx.strokeStyle = "#E2694F"; cx.lineWidth = 1.6; cx.setLineDash([6, 4]); cx.beginPath(); cx.arc(c[0], c[1], R, 0, 2 * Math.PI); cx.stroke();
      cx.setLineDash([]); cx.beginPath(); cx.moveTo(c[0] - 5, c[1]); cx.lineTo(c[0] + 5, c[1]); cx.moveTo(c[0], c[1] - 5); cx.lineTo(c[0], c[1] + 5); cx.stroke();
-     cx.fillStyle = "#E5484D"; cx.font = "12px 'IBM Plex Sans Condensed', -apple-system, 'Segoe UI', sans-serif";
+     cx.fillStyle = "#E5484D"; cx.font = (12 * U).toFixed(1) + "px 'IBM Plex Sans Condensed', -apple-system, 'Segoe UI', sans-serif";
      cx.fillText("r " + rArc.toFixed(2) + "'", c[0] + R * 0.72 + 4, c[1] - R * 0.72 - 4); cx.restore(); }}
    if ($("R").checked) graticule();
-   cx.strokeStyle = "#E8A33D"; cx.fillStyle = "#E8A33D"; cx.font = "12px 'IBM Plex Sans Condensed', -apple-system, 'Segoe UI', sans-serif";
+   cx.strokeStyle = "#E8A33D"; cx.fillStyle = "#E8A33D"; cx.font = (12 * U).toFixed(1) + "px 'IBM Plex Sans Condensed', -apple-system, 'Segoe UI', sans-serif";
    pins.forEach((p, n) => {{ const c = toCv(p[0], p[1]);
      if (n === pins.length - 1) {{   // Session 33: the current target in corner brackets
        const h = 22, k = 7; cx.lineWidth = 1.6; cx.beginPath();
@@ -1157,16 +1158,18 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    const cosd = Math.max(0.05, Math.cos(g.dec[jm][im] * Math.PI / 180));
    const rstep = nice(dstep / cosd, [1/240, 2/240, 5/240, 10/240, 15/240, 30/240, 1/4, 2/4, 5/4, 10/4, 15/4, 30/4, 15, 30, 75]);
    cx.save(); cx.lineWidth = 1; cx.strokeStyle = "rgba(170,180,190,0.30)"; cx.fillStyle = "rgba(200,206,212,0.85)";
-   cx.font = "11px 'Cascadia Mono', Consolas, monospace";
+   cx.font = (11 * U).toFixed(1) + "px 'Cascadia Mono', Consolas, monospace";
    const line = (pts, label, where) => {{ if (pts.length < 2) return; cx.beginPath();
      pts.forEach((p, k) => {{ const c = toCv(p[0], p[1]); k ? cx.lineTo(c[0], c[1]) : cx.moveTo(c[0], c[1]); }}); cx.stroke();
      const vis = pts.map((p) => toCv(p[0], p[1])).filter((c) => c[0] >= 0 && c[1] >= 0 && c[0] <= cv.width && c[1] <= cv.height);
      if (!vis.length) return;
+     const sx = vis.map((p) => p[0]), sy = vis.map((p) => p[1]);      // Session 48: a line that runs across is labelled at the left, one that runs down at the top
+     where = Math.max(...sx) - Math.min(...sx) > Math.max(...sy) - Math.min(...sy) ? "left" : "top";
      const c = where === "left" ? vis.reduce((a, b) => b[0] < a[0] ? b : a) : vis.reduce((a, b) => b[1] < a[1] ? b : a);
      const w = cx.measureText(label).width;
      const x = where === "left" ? Math.max(3, c[0] + 3) : Math.min(cv.width - w - 3, Math.max(3, c[0] - w / 2));
-     const y = where === "left" ? Math.min(cv.height - 4, Math.max(12, c[1] - 3)) : 13;
-     cx.fillStyle = "rgba(11,11,12,0.72)"; cx.fillRect(x - 2, y - 10, w + 4, 13); cx.fillStyle = "rgba(210,215,220,0.92)"; cx.fillText(label, x, y); }};
+     const y = where === "left" ? Math.min(cv.height - 4 * U, Math.max(12 * U, c[1] - 3 * U)) : 13 * U;
+     cx.fillStyle = "rgba(11,11,12,0.72)"; cx.fillRect(x - 2 * U, y - 10 * U, w + 4 * U, 13 * U); cx.fillStyle = "rgba(210,215,220,0.92)"; cx.fillText(label, x, y); }};
    for (let v = Math.ceil(dmin / dstep) * dstep; v <= dmax; v += dstep) {{ const pts = [];   // constant Dec
      for (let i = 0; i < nI; i++) for (let j = 0; j < nJ - 1; j++) {{ const a = g.dec[j][i], b = g.dec[j + 1][i];
        if ((a - v) * (b - v) <= 0 && a !== b) {{ pts.push([g.xs[i], g.ys[j] + (v - a) / (b - a) * (g.ys[j + 1] - g.ys[j])]); break; }} }}
@@ -1179,17 +1182,17 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    const q0 = toImg(cv.width / 2, cv.height / 2), p0 = sky(q0[0], q0[1]), p1 = sky(q0[0] + 1, q0[1]), p2 = sky(q0[0], q0[1] + 1);
    const a = (un(p1[0]) - un(p0[0])) * cosd, b = (un(p2[0]) - un(p0[0])) * cosd, c = p1[1] - p0[1], d = p2[1] - p0[1], det = a * d - b * c;
    if (Math.abs(det) > 0) {{ const n = [-b / det, a / det], e = [d / det, -c / det];   // image vectors of +Dec and +RA
-     const ox_ = cv.width - 46, oy_ = cv.height - 56, L = 26;
+     const ox_ = cv.width - 46 * U, oy_ = cv.height - 60 * U, L = 26 * U;
      const arrow = (v, t) => {{ const m = Math.hypot(v[0], v[1]) || 1, ex = ox_ + v[0] / m * L, ey = oy_ + v[1] / m * L;
        cx.strokeStyle = cx.fillStyle = "rgba(226,162,59,0.95)"; cx.lineWidth = 1.4; cx.beginPath(); cx.moveTo(ox_, oy_); cx.lineTo(ex, ey); cx.stroke();
-       cx.font = "11px 'Segoe UI', system-ui, sans-serif"; cx.fillText(t, ex + v[0] / m * 6 - 3, ey + v[1] / m * 6 + 4); }};
+       cx.font = (11 * U).toFixed(1) + "px 'Segoe UI', system-ui, sans-serif"; cx.fillText(t, ex + v[0] / m * 8 * U - 3 * U, ey + v[1] / m * 8 * U + 4 * U); }};
      arrow(n, "N"); arrow(e, "E"); }}
    const fieldArc = g.W * g.scale / 60 / (s * g.W / cv.width);
    const lenArc = nice(fieldArc / 6, [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60]), px = lenArc * 60 / g.scale * s;
    cx.strokeStyle = cx.fillStyle = "rgba(220,224,228,0.9)"; cx.lineWidth = 1.5; cx.beginPath();
    cx.moveTo(cv.width - 14 - px, cv.height - 14); cx.lineTo(cv.width - 14, cv.height - 14); cx.stroke();
-   cx.font = "11px 'Cascadia Mono', Consolas, monospace"; const lab = lenArc >= 1 ? lenArc + "'" : Math.round(lenArc * 60) + '"';
-   cx.fillText(lab, cv.width - 14 - cx.measureText(lab).width, cv.height - 19);
+   cx.font = (11 * U).toFixed(1) + "px 'Cascadia Mono', Consolas, monospace"; const lab = lenArc >= 1 ? lenArc + "'" : Math.round(lenArc * 60) + '"';
+   cx.fillText(lab, cv.width - 14 - cx.measureText(lab).width, cv.height - 14 - 5 * U);
    cx.restore(); }}
  const COLOURS = {{"PN": "#F2D27A", "possible PN": "#F2D27A", "H II region": "#E5484D", "SNR": "#C98BD9",
                    "possible SNR": "#C98BD9", "reflection nebula": "#8FB3C9", "your catalogue": "#8CC084",
@@ -1284,7 +1287,10 @@ def known_in_field(sol, own=None, extra=None, querier=None):
         try:
             rows = _simbad_field(c, r)
         except Exception:
-            rows = library_field(c, r)   # Session 29: SIMBAD failed; the local sky library answers (or raises)
+            try:
+                rows = library_field(c, r)   # Session 29: SIMBAD failed; the local sky library answers (or raises)
+            except Exception:                # Session 48: your own lists are on this computer: they are always marked
+                rows, sol["known_partial"] = [], True
     items = [dict(name=n, kind=FIELD_TYPES.get(t, t), ra=ra, dec=dec) for n, t, ra, dec in rows]
     for o in own or []:
         try:
@@ -1294,7 +1300,7 @@ def known_in_field(sol, own=None, extra=None, querier=None):
             continue
     for e in extra or []:
         items.append(dict(name=e.get("label", e["name"]), kind="planetarynebulae.net", ra=e["coord"].ra.deg,
-                          dec=e["coord"].dec.deg))
+                          dec=e["coord"].dec.deg, radius=e.get("radius_arcmin"), plain=e["name"], category=e.get("category")))
     if not items:
         return []
     ra, dec = np.array([i["ra"] for i in items]), np.array([i["dec"] for i in items])
@@ -1304,7 +1310,9 @@ def known_in_field(sol, own=None, extra=None, querier=None):
     x, y = sol["to_pixel"](ra[near], dec[near])
     for it, xi, yi in zip([i for i, n in zip(items, near) if n], x, y):
         if np.isfinite(xi) and np.isfinite(yi) and -0.5 <= xi < W_ - 0.5 and -0.5 <= yi < H - 0.5:
-            out.append(dict(name=it["name"], kind=it["kind"], x=round(float(xi), 2), y=round(float(H - 1 - yi), 2)))
+            out.append(dict(name=it["name"], kind=it["kind"], x=round(float(xi), 2), y=round(float(H - 1 - yi), 2),
+                            ra=float(it["ra"]), dec=float(it["dec"]), radius=it.get("radius"),      # Session 48: for Run all
+                            plain=it.get("plain") or it["name"], category=it.get("category")))
     return out
 
 
