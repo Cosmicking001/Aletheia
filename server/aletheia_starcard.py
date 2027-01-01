@@ -246,7 +246,7 @@ def compare_html(facts, chosen):
                  f"{d['d']:,.0f} pc" if d.get("d") else "-",
                  f"{f['abs_G']:+.1f}" if f.get("abs_G") is not None else "-",
                  f"{sc:.2f}" if sc is not None else "-"]
-        style = " style='background:#1F2630;color:#E8A33D'" if i == chosen else ""
+        style = " style='background:#1F2630;color:#EC8442'" if i == chosen else ""
         rows.append(f"<tr{style}>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
     return ("<div class='al-sc-h' style='margin-top:10px'>All candidates</div><table class='al-sc-t'>" + head
             + "".join(rows) + "</table>")
@@ -309,7 +309,7 @@ def diagram_png(field, nebula_stars, facts_list, chosen=0):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    bg, fg, grid, accent = "#0E1116", "#C9CDD2", "#2A2F36", "#E8A33D"
+    bg, fg, grid, accent = "#0E1116", "#C9CDD2", "#2A2F36", "#EC8442"
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(9.6, 4.6), facecolor=bg)
     for a in (a1, a2):
         a.set_facecolor(bg)
@@ -570,14 +570,14 @@ def facts_html(f):
 
 STYLE = """<style>
 .al-sc-modal{position:fixed;top:5vh;left:50%;transform:translateX(-50%);width:min(1040px,94vw);max-height:90vh;
- overflow:auto;z-index:10000;background:#12161C;border:1px solid #E8A33D;box-shadow:0 10px 40px rgba(0,0,0,.6);
+ overflow:auto;z-index:10000;background:#12161C;border:1px solid #EC8442;box-shadow:0 10px 40px rgba(0,0,0,.6);
  padding:14px 18px;color:#D6D9DD}
 .al-sc-t{border-collapse:collapse;font-size:13px;width:100%;margin:8px 0}
 .al-sc-t td{padding:4px 8px;border-bottom:1px solid #222831;vertical-align:top}
 .al-sc-k{color:#8C939B;white-space:nowrap;width:190px;font-family:monospace;font-size:11px;letter-spacing:.06em;
  text-transform:uppercase}
-.al-sc-v{margin:8px 0;padding:8px 10px;background:#1A1F27;border-left:3px solid #E8A33D;font-size:13px}
-.al-sc-h{font-family:monospace;letter-spacing:.12em;color:#E8A33D;font-size:13px}
+.al-sc-v{margin:8px 0;padding:8px 10px;background:#1A1F27;border-left:3px solid #EC8442;font-size:13px}
+.al-sc-h{font-family:monospace;letter-spacing:.12em;color:#EC8442;font-size:13px}
 .al-sc-n{color:#8C939B;font-size:11px;margin-top:6px}
 </style>"""
 

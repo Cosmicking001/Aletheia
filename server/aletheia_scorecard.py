@@ -239,12 +239,12 @@ def scorecard_html(card):
     else:
         head = ("<b>Explanation: undetermined</b> <span style='color:#A3A8AE'>(the evidence available does not "
                 "favour one explanation)</span>")
-    rows = "".join(f"<div style='padding-left:10px'><span style='color:{'#E8A33D' if l['pts'] > 0 else '#E8A33D'}'>"
+    rows = "".join(f"<div style='padding-left:10px'><span style='color:{'#EC8442' if l['pts'] > 0 else '#EC8442'}'>"
                    f"{l['pts']:+d} {l['cls']}</span>: {l['text']} <span style='color:#6E6E73'>[{l['source']}]</span></div>"
                    for l in card["lines"])
     ctx = "".join(f"<div style='padding-left:10px;color:#A3A8AE'>· {c}</div>" for c in card["context"])
     bn = benchmark_note(card)
-    bn = f"<div style='padding-left:10px;color:#E8A33D'>· {bn}</div>" if bn else ""
+    bn = f"<div style='padding-left:10px;color:#EC8442'>· {bn}</div>" if bn else ""
     return f"<div style='margin-top:12px'><b>Evidence scorecard</b><br>{head}{rows}{bn}{ctx}</div>"
 
 

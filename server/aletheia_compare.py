@@ -233,7 +233,7 @@ def html(view, uid, size_arcmin=None, width=460):
     <img id='b{uid}' style='position:absolute;inset:0;width:100%;height:100%;image-rendering:auto'>
     <img id='t{uid}' style='position:absolute;inset:0;width:100%;height:100%;opacity:1'>
     <svg style='position:absolute;inset:0' width='{width}' height='{width}'>
-     <circle cx='{rx * width:.1f}' cy='{ry * width:.1f}' r='{max(6, r * 1.35):.1f}' fill='none' stroke='#E2694F' stroke-width='1.2' stroke-dasharray='5 3'/>
+     <circle cx='{rx * width:.1f}' cy='{ry * width:.1f}' r='{max(6, r * 1.35):.1f}' fill='none' stroke='#E5484D' stroke-width='1.2' stroke-dasharray='5 3'/>
      <text x='{width - 22}' y='18' fill='#E6E2D8' font-size='11'>N&#8593;</text>
      <text x='6' y='18' fill='#E6E2D8' font-size='11'>&#8592;E</text>
     </svg>
@@ -248,7 +248,7 @@ def html(view, uid, size_arcmin=None, width=460):
    <div style='margin-top:6px'>{diff_html}</div>
   </div>
   <div style='max-width:420px;line-height:1.6'>
-   <div style='color:#E8A33D;margin-bottom:4px'>Is it already visible in the surveys?</div>
+   <div style='color:#EC8442;margin-bottom:4px'>Is it already visible in the surveys?</div>
    <table style='border-collapse:collapse;color:#E6E2D8;font-size:12px'>{rows}</table>
    <div style='color:#A3A8AE;margin-top:8px'>Contrast inside the dashed ring (stars covered), in units of the
    sky noise: {SEEN:g} or more clearly visible, {FAINT:g} to {SEEN:g} faint, below {FAINT:g} not seen.

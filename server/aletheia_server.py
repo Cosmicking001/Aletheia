@@ -229,7 +229,7 @@ def data_panel(base, ui=None):
                 p = save_data_file(base, f["name"], f["content"])
                 msgs.append(f"saved {p.name}")
             except Exception as exc:
-                msgs.append(f"<span style='color:#E2694F'>{f.get('name')}: {' '.join(str(exc).split())[:120]}</span>")
+                msgs.append(f"<span style='color:#E5484D'>{f.get('name')}: {' '.join(str(exc).split())[:120]}</span>")
         if ui is not None and any(m.startswith("saved own_catalogue") for m in msgs):
             ui.own = load_csv(Path(base) / "data" / "own_catalogue.csv")
         note.value = "&nbsp;" + ", ".join(msgs) + ". Reload the page to use them everywhere.<br>&nbsp;" + have()

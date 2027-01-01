@@ -741,12 +741,12 @@ def report_lines(results, summary):
 
 
 def report_html(results, summary):
-    colour = {PASS: "#8CC084", WARN: "#E8A33D", FAIL: "#E2694F", SKIP: "#A3A8AE"}
+    colour = {PASS: "#8CC084", WARN: "#EC8442", FAIL: "#E5484D", SKIP: "#A3A8AE"}
     rows = "".join(
         f"<div style='padding:2px 0'><b style='color:{colour[r['status']]}'>{r['status']}</b> &nbsp;{r['name']} "
         f"<span style='color:#6E6E73'>({r['seconds']:.1f} s)</span><br><span style='padding-left:42px;color:#CFCAC0'>"
         f"{_esc(r['detail'])}</span>"
-        + (f"<br><span style='padding-left:42px;color:#E8A33D'>what to do: {_esc(r['fix'])}</span>" if r["fix"] else "")
+        + (f"<br><span style='padding-left:42px;color:#EC8442'>what to do: {_esc(r['fix'])}</span>" if r["fix"] else "")
         + "</div>" for r in results)
     return f"<div style='font-family:monospace;font-size:12px'><b>Health check: {summary}</b><br>{rows}</div>"
 

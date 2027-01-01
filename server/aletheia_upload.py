@@ -697,7 +697,7 @@ def parse_width(text):
 
 
 def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=None, hint=None, scales_file=None,
-                quick_gaia=None, index_dirs=None, index_fetch=None, width_deg=None, budget_s=None):
+                quick_gaia=None, index_dirs=None, index_fetch=None, width_deg=None, budget_s=None, preview=None):
     """hint: rough position (SkyCoord) of anything in the image, optional; scales_file: remembered pixel scales.
     index_dirs: (local folder, Drive folder) for the astrometry.net index files of the local solve (Session 23e);
     None = no local solve. index_fetch: replaces the index download (tests)."""
@@ -707,6 +707,8 @@ def plate_solve(path, key=None, progress=print, http=None, gaia=None, cache_dir=
     grey, rgb, header = read_image(path)
     f = max(1, int(np.ceil(max(grey.shape) / MAX_SIDE)))
     disp, disp_rgb = reduce(grey, f), (reduce(rgb, f).astype(np.uint8) if rgb is not None else None)
+    if preview is not None:      # Session 45: the screen shows the picture while it is being solved
+        preview(disp, disp_rgb)
     w = header_wcs(header)
     saved = Path(cache_dir) / f"{Path(path).stem}_solved.fits" if cache_dir else None
     if w is not None:
@@ -1056,14 +1058,14 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    <button id="A{uid}" title="Analyse the area inside the circle and use it in the report">Analyse circle</button>
   </div>
   <canvas id="M{uid}" width="{w}" height="{h}" style="background:#000;cursor:none;display:block;border-radius:0"></canvas>
-  <div id="C{uid}" style="color:#E8A33D;margin-top:4px">RA --  Dec --</div>
+  <div id="C{uid}" style="color:#EC8442;margin-top:4px">RA --  Dec --</div>
   <div id="G{uid}" style="font-size:11px;margin-top:2px"></div>
  </div>
  <div style="width:240px">
   <canvas id="L{uid}" width="200" height="200" style="background:#000;border:1px solid #333"></canvas>
   <div style="color:#A3A8AE;font-size:11px">magnifier (x8 of the screen)</div>
   <div id="P{uid}" style="font-size:12px;margin-top:8px;white-space:pre-line"></div>
-  <div id="K{uid}" style="color:#E8A33D;font-size:12px;margin-top:6px"></div>
+  <div id="K{uid}" style="color:#EC8442;font-size:12px;margin-top:6px"></div>
  </div>
 </div>
 <script>
@@ -1119,7 +1121,7 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    if (circ) {{ const c = toCv(circ[0], circ[1]), R = rArc * 60 / g.scale * s;
      cx.save(); cx.strokeStyle = "#E2694F"; cx.lineWidth = 1.6; cx.setLineDash([6, 4]); cx.beginPath(); cx.arc(c[0], c[1], R, 0, 2 * Math.PI); cx.stroke();
      cx.setLineDash([]); cx.beginPath(); cx.moveTo(c[0] - 5, c[1]); cx.lineTo(c[0] + 5, c[1]); cx.moveTo(c[0], c[1] - 5); cx.lineTo(c[0], c[1] + 5); cx.stroke();
-     cx.fillStyle = "#E2694F"; cx.font = "12px 'IBM Plex Sans Condensed', -apple-system, 'Segoe UI', sans-serif";
+     cx.fillStyle = "#E5484D"; cx.font = "12px 'IBM Plex Sans Condensed', -apple-system, 'Segoe UI', sans-serif";
      cx.fillText("r " + rArc.toFixed(2) + "'", c[0] + R * 0.72 + 4, c[1] - R * 0.72 - 4); cx.restore(); }}
    if ($("R").checked) graticule();
    cx.strokeStyle = "#E8A33D"; cx.fillStyle = "#E8A33D"; cx.font = "12px 'IBM Plex Sans Condensed', -apple-system, 'Segoe UI', sans-serif";
@@ -1189,7 +1191,7 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    cx.font = "11px 'Cascadia Mono', Consolas, monospace"; const lab = lenArc >= 1 ? lenArc + "'" : Math.round(lenArc * 60) + '"';
    cx.fillText(lab, cv.width - 14 - cx.measureText(lab).width, cv.height - 19);
    cx.restore(); }}
- const COLOURS = {{"PN": "#F2D27A", "possible PN": "#F2D27A", "H II region": "#E2694F", "SNR": "#C98BD9",
+ const COLOURS = {{"PN": "#F2D27A", "possible PN": "#F2D27A", "H II region": "#E5484D", "SNR": "#C98BD9",
                    "possible SNR": "#C98BD9", "reflection nebula": "#8FB3C9", "your catalogue": "#8CC084",
                    "planetarynebulae.net": "#F7E3A8"}};
  const colour = (k) => COLOURS[k] || "#B0B0B0";
@@ -1232,7 +1234,7 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    readout(toImg(m[0], m[1])); draw(); }}, {{passive: false}});
  $("F").onclick = fit; $("O").onchange = draw; $("R").onchange = draw; legend(); $("X").onclick = () => {{ pins = []; circ = null; $("P").textContent = ""; $("K").textContent = ""; draw(); }};
  $("Q").onclick = () => {{ circleMode = !circleMode; $("Q").classList.toggle("al-circle-on", circleMode);
-   $("Q").style.background = circleMode ? "#E2694F" : ""; $("Q").style.color = circleMode ? "#fff" : ""; $("Q").textContent = circleMode ? "Circle: on" : "Circle";
+   $("Q").style.background = circleMode ? "#E5484D" : ""; $("Q").style.color = circleMode ? "#fff" : ""; $("Q").textContent = circleMode ? "Circle: on" : "Circle";
    $("K").textContent = circleMode ? "Circle tool: click the nebula, or press and drag outwards to its edge; shift + wheel or the slider changes the size" : ""; }};
  $("Z").oninput = () => {{ setR(parseFloat($("Z").value)); draw(); }};
  $("A").onclick = () => {{ if (!circ) {{ $("K").textContent = "Place a circle first: press Circle, then click the nebula"; return; }}
@@ -1316,19 +1318,19 @@ def uploader_html(callback="aletheia.chunk", where="My Drive › Aletheia › up
     return """
 <style>
  #D{uid} {{ display:flex; align-items:center; gap:16px; padding:18px 20px; margin:6px 0 10px; border-radius:0;
-   border:1.5px dashed rgba(232,163,61,0.35); background:rgba(28,28,30,0.55); cursor:pointer;
+   border:1.5px dashed rgba(236,132,66,0.35); background:rgba(28,28,30,0.55); cursor:pointer;
    transition:border-color .2s ease, background .2s ease, transform .2s ease;
    font-family:'IBM Plex Sans Condensed',-apple-system,'Segoe UI',sans-serif; color:#E6E2D8; }}
- #D{uid}:hover, #D{uid}.over {{ border-color:#E8A33D; background:rgba(232,163,61,0.12); transform:translateY(-1px); }}
+ #D{uid}:hover, #D{uid}.over {{ border-color:#EC8442; background:rgba(236,132,66,0.12); transform:translateY(-1px); }}
  #D{uid} .ic {{ width:42px; height:42px; border-radius:0; display:flex; align-items:center; justify-content:center;
-   background:linear-gradient(135deg, rgba(232,163,61,0.35), rgba(232,163,61,0.15)); flex:none; }}
+   background:linear-gradient(135deg, rgba(236,132,66,0.35), rgba(236,132,66,0.15)); flex:none; }}
  #D{uid} .t1 {{ font-size:14px; font-weight:600; }}
- #D{uid} .t1 span {{ color:#E8A33D; }}
+ #D{uid} .t1 span {{ color:#EC8442; }}
  #D{uid} .t2 {{ font-size:12px; color:#A3A8AE; margin-top:3px; }}
  #D{uid} .bar {{ height:4px; border-radius:0; background:rgba(255,255,255,0.08); margin-top:10px; overflow:hidden;
    width:320px; display:none; }}
- #D{uid} .fill {{ height:100%; width:0; border-radius:0; background:linear-gradient(90deg,#E8A33D,#E8A33D);
-   box-shadow:0 0 10px rgba(232,163,61,0.6); transition:width .45s cubic-bezier(.22,.9,.24,1); }}
+ #D{uid} .fill {{ height:100%; width:0; border-radius:0; background:linear-gradient(90deg,#EC8442,#EC8442);
+   box-shadow:0 0 10px rgba(236,132,66,0.6); transition:width .45s cubic-bezier(.22,.9,.24,1); }}
  #D{uid} .msg {{ font-size:12px; color:#CFCAC0; margin-top:6px; min-height:16px; }}
 </style>
 <div id="D{uid}" title="Drop images here, or click to choose">
@@ -1360,7 +1362,7 @@ def uploader_html(callback="aletheia.chunk", where="My Drive › Aletheia › up
    if (busy || !files.length) return; busy = true; bar.style.display = "block"; out.style.color = "#CFCAC0";
    for (const f of files) {{
      const ext = "." + f.name.split(".").pop().toLowerCase();
-     if (!OK.includes(ext)) {{ out.textContent = f.name + ": not an image type Aletheia reads"; out.style.color = "#E8A33D"; continue; }}
+     if (!OK.includes(ext)) {{ out.textContent = f.name + ": not an image type Aletheia reads"; out.style.color = "#EC8442"; continue; }}
      const n = Math.max(1, Math.ceil(f.size / CH));
      try {{
        for (let i = 0; i < n; i++) {{
@@ -1371,7 +1373,7 @@ def uploader_html(callback="aletheia.chunk", where="My Drive › Aletheia › up
          out.textContent = "Sending " + f.name + " · " + pc + "% of " + (f.size / 1e6).toFixed(1) + " MB";
        }}
        out.textContent = "Saved " + f.name + " · type a rough position below, then press Plate solve";
-     }} catch (e) {{ out.textContent = "Could not send " + f.name + ": " + e; out.style.color = "#E8A33D"; break; }}
+     }} catch (e) {{ out.textContent = "Could not send " + f.name + ": " + e; out.style.color = "#EC8442"; break; }}
    }}
    busy = false; inp.value = ""; setTimeout(() => {{ bar.style.display = "none"; fill.style.width = "0"; }}, 1200);
  }}

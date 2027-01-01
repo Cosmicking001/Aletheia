@@ -60,6 +60,21 @@ async def main():
         await pg.wait_for_selector(".aletheia.ws", timeout=180000)
         check(time.time() - t < 120, f"page opens ({time.time() - t:.0f} s)")
         await pg.wait_for_timeout(1500)
+        # Session 45: the glass finish (lights, font, view switch, its off switch)
+        n = await pg.locator(".lights .lt").count()
+        check(n == 7, f"seven status lights ({n})")
+        check(await pg.evaluate("document.fonts.load('600 13px \"Aletheia Sora\"').then(f => f.length > 0)"), "Sora is loaded")
+        for cls in ("ws-to-grid", "ws-to-live"):
+            await pg.locator("." + cls).first.click()
+            await pg.wait_for_timeout(900)
+            ok = await pg.evaluate("c => { const s = document.querySelector('.ws-seg'), b = s.querySelector('.' + c); "
+                                   "return s.style.getPropertyValue('--dx') === b.offsetLeft + 'px'; }", cls)
+            check(ok, f"the drop slides to {cls[6:]}")
+        await pg.get_by_role("button", name="Your image", exact=True).first.click()
+        for want in (True, False):
+            await pg.evaluate("window.aletheiaFx()")
+            check(await pg.evaluate("document.querySelector('.aletheia.ws').classList.contains('plain')") == want,
+                  "Liquid effects " + ("off" if want else "on"))
         for pic in PICTURES:
             print(pic)
             try:
@@ -76,6 +91,12 @@ async def main():
             except Exception:
                 check(False, "solved picture shown")
                 continue
+            try:      # Session 45: the ribbed glass always leaves the picture again
+                await pg.wait_for_function("(() => { const s = document.querySelector('.ws-solve'); return !s || s.style.display === 'none'; })()",
+                                           timeout=20000)
+                check(True, "the loading glass is gone")
+            except Exception:
+                check(False, "the loading glass is gone")
             await wait_idle(pg, 60)
             # clicks that must answer at once while nothing runs
             for name in ("Night", "Night", "Field", "Your image", "Survey grid", "Processing", "Live sky"):

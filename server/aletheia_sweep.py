@@ -271,7 +271,7 @@ def finish_day(base, reports_dir=None, day=None):
     (day_dir / "index.html").write_text(
         "<!doctype html><meta charset='utf-8'><title>Aletheia sweep " + day_dir.name + "</title>"
         "<style>body{font:14px 'Segoe UI',sans-serif;background:#1a1b1d;color:#e6e6e6;margin:24px}"
-        "td{vertical-align:top;padding:8px 12px;border-bottom:1px solid #333}a{color:#e2a23b}</style>"
+        "td{vertical-align:top;padding:8px 12px;border-bottom:1px solid #333}a{color:#E67C39}</style>"
         f"<h2>Aletheia sweep, {day_dir.name}</h2><p>{n_img} images checked, {len(rows)} potential objects of "
         "interest (no catalogue match). Candidates only: look at each one yourself before telling anyone.</p>"
         f"<table>{items}</table>", encoding="utf-8")

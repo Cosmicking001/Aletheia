@@ -81,7 +81,7 @@ def icon_svg(name, size=16):
 CSS = r"""<style>
 /* Session 33: the workspace (PixInsight grammar, cleaner). Overrides the Session 28 skin inside .ws. */
 .aletheia.ws { --ws:#1A1B1D; --bar:#202225; --pane:#232528; --raise:#2B2E32; --hover:#30343A; --line:#36393E;
-  --line2:#43474D; --ink:#F3F3F3; --ink2:#C6CACF; --ink3:#9A9FA5; --gold:#E2A23B; --sel:#35506E; --selink:#DCE8F5;
+  --line2:#43474D; --ink:#F3F3F3; --ink2:#C6CACF; --ink3:#9A9FA5; --gold:#E67C39; --sel:#35506E; --selink:#DCE8F5;
   --green:#8CC38A; --rust:#E07A5F; --img:#0B0B0C;
   --wui:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
   --wnum:"Cascadia Mono","Cascadia Code",Consolas,"SF Mono",Menlo,monospace;
@@ -116,10 +116,10 @@ CSS = r"""<style>
 .aletheia.ws button:hover { background:linear-gradient(#3B4046,#30343A) !important; color:#fff !important; }
 .aletheia.ws button:active { background:linear-gradient(#24272B,#2C2F34) !important; box-shadow:inset 0 1px 3px rgba(0,0,0,.6) !important; }
 .aletheia.ws button:disabled { opacity:.55; }
-.aletheia.ws button.mod-info, .aletheia.ws button.ws-primary { background:linear-gradient(#EDB24E,#D3922C) !important;
-  border-color:#9C6A1C !important; color:#1C1405 !important; font-weight:600 !important;
-  box-shadow:inset 0 1px 0 rgba(255,236,190,.55),0 1px 2px rgba(0,0,0,.5) !important; }
-.aletheia.ws button.mod-info:hover, .aletheia.ws button.ws-primary:hover { background:linear-gradient(#F4BC5C,#DA9A33) !important; color:#1C1405 !important; }
+.aletheia.ws button.mod-info, .aletheia.ws button.ws-primary { background:linear-gradient(#F59560,#D9692C) !important;
+  border-color:#9C451C !important; color:#1C1405 !important; font-weight:600 !important;
+  box-shadow:inset 0 1px 0 rgba(255,222,200,.55),0 1px 2px rgba(0,0,0,.5) !important; }
+.aletheia.ws button.mod-info:hover, .aletheia.ws button.ws-primary:hover { background:linear-gradient(#F8A474,#E07436) !important; color:#1C1405 !important; }
 .aletheia.ws button.mod-danger { background:linear-gradient(#5A2A22,#45201A) !important; color:#FFD9CF !important; border-color:#2A0F0B !important; }
 .aletheia.ws.night button { background:linear-gradient(#1E0909,#160606) !important; border-color:#070101 !important; box-shadow:none !important; }
 .aletheia.ws.night button.ws-primary, .aletheia.ws.night button.mod-info { background:linear-gradient(#B84540,#8E3330) !important; color:#0B0303 !important; }
@@ -313,7 +313,7 @@ CSS = r"""<style>
 .aletheia.ws .ws-wt > .widget-html.ws-title { overflow:hidden; }
 .aletheia.ws .al-sc-h { color:var(--ink) !important; }
 .aletheia.ws .ws-go .ws-size input { width:96px !important; }
-.aletheia.ws .ws-body [id^="V"] div[id^="C"][style*="E8A33D"] { display:none !important; }
+.aletheia.ws .ws-body [id^="V"] div[id^="C"][style*="EC8442"] { display:none !important; }
 .aletheia.ws.night { --steel:#8E3330; }
 .aletheia.ws.night input[type=checkbox], .aletheia.ws.night input[type=range] { accent-color:#8E3330 !important; filter:none; }
 .aletheia.ws.night .ws-wtabs button.ws-on { box-shadow:inset 0 2px 0 #B2433E !important; }
@@ -354,9 +354,9 @@ CSS = r"""<style>
 .aletheia.ws .ws-tools button:active, .aletheia.ws .ws-acts button:active { transform:translateY(1px);
   box-shadow:inset 0 1px 3px rgba(0,0,0,.55) !important; }
 .aletheia.ws .ws-tools button.ws-primary, .aletheia.ws .ws-acts button.ws-primary {
-  background:linear-gradient(180deg,rgba(255,240,205,.55),rgba(255,214,140,.12) 48%,rgba(0,0,0,0) 52%),linear-gradient(#ECB04B,#D18F29) !important;
-  border-color:rgba(255,215,140,.55) !important; color:#1C1405 !important;
-  box-shadow:inset 0 1px 0 rgba(255,245,220,.7),0 2px 8px rgba(226,162,59,.28) !important; }
+  background:linear-gradient(180deg,rgba(255,226,208,.55),rgba(255,190,150,.12) 48%,rgba(0,0,0,0) 52%),linear-gradient(#F08D4C,#D4672B) !important;
+  border-color:rgba(255,190,150,.55) !important; color:#1C1405 !important;
+  box-shadow:inset 0 1px 0 rgba(255,245,220,.7),0 2px 8px rgba(230,124,57,.28) !important; }
 .aletheia.ws .ws-seg { border-radius:8px !important; border:1px solid rgba(255,255,255,.10) !important;
   background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02)),#25282C; }
 .aletheia.ws .ws-seg button { border-radius:0 !important; background:none !important; box-shadow:none !important; border:0 !important; }
@@ -383,8 +383,8 @@ CSS = r"""<style>
 .ws-prog-track { position:relative; width:190px; height:10px; border-radius:999px; overflow:hidden;
   background:linear-gradient(180deg,rgba(0,0,0,.45),rgba(255,255,255,.05)); box-shadow:inset 0 1px 2px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.07); }
 .ws-prog-fill { position:absolute; left:0; top:0; bottom:0; border-radius:999px; transition:width .45s cubic-bezier(.2,.8,.2,1);
-  background:linear-gradient(180deg,rgba(255,246,222,.75),rgba(255,214,140,.2) 45%,rgba(0,0,0,0) 55%),linear-gradient(90deg,#C9842A,#EDB04B,#F6C66A);
-  box-shadow:0 0 10px rgba(237,176,75,.45); }
+  background:linear-gradient(180deg,rgba(255,246,222,.75),rgba(255,190,150,.2) 45%,rgba(0,0,0,0) 55%),linear-gradient(90deg,#C95F26,#EE8A4B,#F9B080);
+  box-shadow:0 0 10px rgba(238,138,75,.45); }
 .ws-prog-fill::after { content:""; position:absolute; inset:0; border-radius:999px;
   background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 48%,transparent 66%); background-size:200% 100%;
   animation:wsShine 1.6s linear infinite; }
@@ -405,12 +405,17 @@ STEP_NAMES = {"SOLVE": "Plate solve", "KNOWN CHECK": "Known check", "SURVEYS": "
               "COMPARE": "Compare", "STARS + EMISSION": "Stars and emission", "PACK": "Submission pack"}
 
 
+_DONE = set()      # Session 45: steps already shown as done (a newly finished one pops once)
+
+
 def pipeline_vertical(states):
     """The steps, as an explorer list (replaces the Session 28 strip in this screen)."""
     out = []
     for name in app_mod.PIPE_STEPS:
         st, note = states.get(name, ("todo", ""))
-        out.append(f"<div class='ws-step {st}'><i></i>{STEP_NAMES.get(name, name.title())}"
+        fresh = " fresh" if st == "done" and name not in _DONE else ""
+        (_DONE.add if st == "done" else _DONE.discard)(name)
+        out.append(f"<div class='ws-step {st}{fresh}'><i></i>{STEP_NAMES.get(name, name.title())}"
                    f"<span class='v'>{app_mod._esc(note)}</span></div>")
     return "<div class='ws-steps'>" + "".join(out) + "</div>"
 
@@ -427,7 +432,8 @@ MENUS = [
     ("Report", [("Candidate report (PDF)", "report"), ("Submission pack", "pack"), ("Download cutouts (ZIP)", "cutouts"),
                 ("-", ""), ("Open the reports folder", "reports")]),
     ("View", [("Your image", "win-image"), ("Field: live sky", "view-live"), ("Field: survey grid", "view-grid"),
-              ("Field: processing", "view-inspect"), ("-", ""), ("Night mode", "night", "N")]),
+              ("Field: processing", "view-inspect"), ("-", ""), ("Night mode", "night", "N"),
+              ("Liquid effects on or off", "fx")]),
 ]
 
 
@@ -443,11 +449,14 @@ def _chrome_class():
           el.className = "ws-menubar";
           el.innerHTML = "";
           const logo = document.createElement("div"); logo.className = "ws-brand";
-          logo.innerHTML = model.get("logo") + "<b>Aletheia</b>"; el.appendChild(logo);
+          const word = model.get("word");      // your pixel lettering (config/brand/wordmark.png), or the name in type
+          logo.innerHTML = model.get("logo") + (word ? '<span class="ws-word" role="img" aria-label="Aletheia"></span>' : "<b>Aletheia</b>");
+          if (word) logo.querySelector(".ws-word").style.setProperty("--word", `url(${word})`); el.appendChild(logo);
           let open = null;
           const close = () => { if (open) { open.classList.remove("open"); open = null; } };
           const send = (act) => {
             if (act === "night") { toggleNight(); return; }
+            if (act === "fx") { if (window.aletheiaFx) window.aletheiaFx(); return; }
             if (act === "open") { const d = document.querySelector(".aletheia .al-drop, .aletheia input[type=file]");
               if (d) d.click(); return; }
             model.send({ act });
@@ -535,6 +544,7 @@ def _chrome_class():
         """
         menus = traitlets.List([]).tag(sync=True)
         logo = traitlets.Unicode("").tag(sync=True)
+        word = traitlets.Unicode("").tag(sync=True)
 
         def __init__(self, handler, **kw):
             super().__init__(**kw)
@@ -576,8 +586,10 @@ def apply(ui, base, extra_panels=()):
     def act(a):
         _act(ui, a)
     chrome = _chrome_class()(act, menus=MENUS, logo=(f"<img src='{app_mod._emblem_uri(base)}' alt=''>"
-                                                     if app_mod._emblem_uri(base) else ""))
+                                                     if app_mod._emblem_uri(base) else ""),
+                             word=app_mod._emblem_uri(base, (255, 255, 255), "wordmark.png") or "")
     ui._ws_chrome = chrome
+    import aletheia_glass as glass                     # Session 45: the liquid glass finish
     menu = W.HBox([chrome, W.HTML(layout=lay(flex="1 1 auto")), ui.services])
     menu.add_class("ws-menu")
 
@@ -771,7 +783,7 @@ def apply(ui, base, extra_panels=()):
             prune(c)
     prune(ui.mine)
     hidden = W.VBox([ui.mine, ui.search_panel, ui.options], layout=lay(display="none"))
-    kids = [W.HTML(app_mod.APP_CSS + css), menu, tools, main, status, ui.sc_box, hidden]   # base skin, then ours
+    kids = [W.HTML(app_mod.APP_CSS + css + glass.css()), glass.install(ui, base), menu, tools, main, status, ui.sc_box, hidden]   # base skin, then ours
     ui.ui.children = tuple(kids)
     ui.ui.add_class("ws")
     ui.summary.value = ("<div class='al-cards'><div class='al-card'><div class='al-title'>Nothing analysed yet</div>"

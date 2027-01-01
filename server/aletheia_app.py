@@ -177,7 +177,7 @@ def cspn_html(result, top=3):
     """Readable summary: the top candidates in plain words, the best one highlighted with its reason."""
     c = result.get("cspn") or {}
     if c.get("error"):
-        return f"<span style='color:#E8A33D'>Central star search failed: {c['error'][:100]}</span>"
+        return f"<span style='color:#EC8442'>Central star search failed: {c['error'][:100]}</span>"
     stars = c.get("stars", [])
     head = (f"<div style='margin-top:12px'><b>White dwarf / central star</b> "
             f"<span style='color:#A3A8AE'>· {len(stars)} Gaia DR3 stars within {c.get('radius', 0):.0f}\" · "
@@ -194,8 +194,8 @@ def cspn_html(result, top=3):
         line, why = cs.plain_summary(st, len(stars))
         extra = "".join(f"<div style='color:#A3A8AE;margin-left:18px'>· {p}</div>" for p in st.get("plausibility", []))
         if i == 0:
-            lines.append(f"<div style='border-left:2px solid #E8A33D;padding:2px 8px;margin:4px 0'>"
-                         f"<span style='color:#E8A33D'>{line}</span>"
+            lines.append(f"<div style='border-left:2px solid #EC8442;padding:2px 8px;margin:4px 0'>"
+                         f"<span style='color:#EC8442'>{line}</span>"
                          f"{'<br><span style=color:#A3A8AE>why: ' + why + '</span>' if why else ''}{extra}</div>")
         else:
             lines.append(f"<div style='padding:2px 10px'>{line}{extra}</div>")
@@ -208,7 +208,7 @@ def cspn_html(result, top=3):
                 "parallax errors are quality tiers (no RUWE, no Gaia source ids). Open the Central star window for "
                 "temperature, distance and the HR diagram.</div>") + note
     for n in c.get("notes", []):
-        note += f"<div style='color:#E8A33D;font-size:11px'>{n}</div>"
+        note += f"<div style='color:#EC8442;font-size:11px'>{n}</div>"
     return head + "".join(lines) + note
 
 
@@ -539,7 +539,7 @@ def zoom_viewer_html(jpeg_bytes, wcs, uid, title, width=760):
  <img id="i{uid}" src="data:image/jpeg;base64,{b64}" draggable="false"
   style="position:absolute;left:0;top:0;width:{width}px;height:{width}px;transform-origin:0 0;image-rendering:auto">
 </div>
-<div id="c{uid}" style="font-family:monospace;color:#E8A33D;margin-top:4px">RA --  Dec --</div>
+<div id="c{uid}" style="font-family:monospace;color:#EC8442;margin-top:4px">RA --  Dec --</div>
 <script>
 (function(){{
  const box=document.getElementById("v{uid}"), img=document.getElementById("i{uid}"),
@@ -619,8 +619,8 @@ APP_CSS = """<style>
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500&display=swap');
 /* Session 28: Observatory Ops. Graphite, square corners, thin lines, one amber accent. */
 .aletheia { --ground:#0A0B0C; --panel:#0F1113; --raised:#15181B; --line:#23272C; --line2:#33383F;
-  --text:#E6E2D8; --text2:#A3A8AE; --muted:#7C8288; --amber:#E8A33D; --amber2:#F4C373; --amberbg:#1B1508;
-  --amberline:#5A4318; --green:#8CC084; --rust:#E2694F; --rustline:#5E2A20;
+  --text:#E6E2D8; --text2:#A3A8AE; --muted:#7C8288; --amber:#EC8442; --amber2:#F7AE80; --amberbg:#1B1508;
+  --amberline:#5A4318; --green:#8CC084; --rust:#E5484D; --rustline:#5E2A20;
   --ui:'IBM Plex Sans Condensed', 'Arial Narrow', sans-serif; --mono:'IBM Plex Mono', ui-monospace, monospace;
   --body:'IBM Plex Sans', system-ui, sans-serif;
   background:var(--ground); color:var(--text); padding:0 0 18px; border:1px solid var(--line);
@@ -656,7 +656,7 @@ APP_CSS = """<style>
   border-color:var(--rustline) !important; font-family:var(--mono) !important; letter-spacing:.04em !important; }
 .aletheia button.mod-danger:hover { background:#1E0F0B !important; }
 .aletheia button:disabled { opacity:.4; cursor:not-allowed; }
-.aletheia button.mod-danger:disabled { opacity:1; color:#E8A33D !important; border-color:#5A4318 !important; cursor:default; }
+.aletheia button.mod-danger:disabled { opacity:1; color:#EC8442 !important; border-color:#5A4318 !important; cursor:default; }
 .aletheia button.al-circle-on { background:var(--rust) !important; border-color:var(--rust) !important; color:#1A0805 !important; }
 /* segmented mode switch and view tabs */
 .aletheia .al-seg { border:1px solid var(--line); gap:0; width:fit-content; }
@@ -684,7 +684,7 @@ APP_CSS = """<style>
 .al-svc { display:flex; gap:14px; flex-wrap:wrap; font-family:'IBM Plex Mono', monospace; font-size:11px; color:#A3A8AE; }
 .al-pipe { display:flex; flex-wrap:wrap; background:#0C0E10; border-bottom:1px solid #23272C; }
 .al-pipe .s { display:flex; align-items:center; gap:10px; padding:0 16px; min-height:44px; border-right:1px solid #1B1E22; }
-.al-pipe .s.on { background:#15120A; box-shadow:inset 0 -2px 0 #E8A33D; }
+.al-pipe .s.on { background:#15120A; box-shadow:inset 0 -2px 0 #EC8442; }
 .al-pipe .m { font-family:'IBM Plex Mono', monospace; font-size:11px; }
 .al-pipe .n { font-family:'IBM Plex Sans Condensed', sans-serif; font-weight:600; font-size:12px; letter-spacing:.12em; }
 .al-pipe .t { font-family:'IBM Plex Mono', monospace; font-size:10px; color:#7C8288; }
@@ -725,9 +725,9 @@ APP_CSS = """<style>
 .al-prog { display:flex; align-items:center; gap:12px; margin-left:12px; }
 .al-segs { display:grid; grid-template-columns:repeat(24, 9px); gap:3px; }
 .al-segs i { height:6px; background:#1B1E22; display:block; }
-.al-segs i.f { background:#E8A33D; }
+.al-segs i.f { background:#EC8442; }
 .al-segs i.f.last { animation:alPulse 1s ease-in-out infinite; }
-.al-pct { font-family:'IBM Plex Mono', monospace; font-size:12px; color:#E8A33D; min-width:40px; }
+.al-pct { font-family:'IBM Plex Mono', monospace; font-size:12px; color:#EC8442; min-width:40px; }
 .al-loader { position:relative; width:34px; height:34px; flex:none; perspective:300px; }
 .al-loader img { width:34px; height:33px; animation:alTilt 3s ease-in-out infinite; }
 @keyframes alTilt { 0%, 100% { transform:rotateY(-22deg); opacity:.55; } 50% { transform:rotateY(22deg); opacity:1; } }
@@ -736,8 +736,8 @@ APP_CSS = """<style>
 </style>"""
 
 VERDICT_BADGE = {   # known-object verdict -> (plain words, colour)
-    "KNOWN PN": ("Already known: planetary nebula", "#E8A33D"),
-    "KNOWN CANDIDATE": ("Already listed as a candidate", "#E8A33D"),
+    "KNOWN PN": ("Already known: planetary nebula", "#EC8442"),
+    "KNOWN CANDIDATE": ("Already listed as a candidate", "#EC8442"),
     "PREVIOUSLY REJECTED": ("Listed, but not as a PN", "#A3A8AE"),
     "EXTRAGALACTIC PN": ("PN in another galaxy", "#A3A8AE"),
     "INSIDE EXTERNAL GALAXY": ("Inside another galaxy", "#A3A8AE"),
@@ -749,7 +749,7 @@ def _esc(t):
     return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def _emblem_uri(base, rgb=(232, 163, 61), name="emblem.png"):
+def _emblem_uri(base, rgb=(236, 132, 66), name="emblem.png"):
     """Session 28: your emblem (config/brand) tinted one colour (amber in the header, bone on the loading
     screen), as a data URI. None when the brand files are not there."""
     import base64
@@ -774,7 +774,7 @@ def logo_html(base):
     uri = _emblem_uri(base)
     mark = (f"<img src='{uri}' alt='Aletheia emblem' style='width:34px;height:auto'>" if uri else
             "<svg width='30' height='30' viewBox='0 0 30 30' aria-hidden='true'><circle cx='15' cy='15' r='11' "
-            "fill='none' stroke='#E8A33D' stroke-width='2'/><circle cx='15' cy='15' r='2' fill='#E8A33D'/></svg>")
+            "fill='none' stroke='#EC8442' stroke-width='2'/><circle cx='15' cy='15' r='2' fill='#EC8442'/></svg>")
     return (f"<div class='al-brand'>{mark}<div><div class='al-word'>ALETHEIA</div>"
             "<div class='al-tag'>NEBULA DISCOVERY SOFTWARE</div></div></div>")
 
@@ -814,7 +814,7 @@ SPLASH_CSS = """<style>
 .al-splash .logo img.front { transform:translateZ(28px); }
 .al-splash .logo img.back { opacity:.22; filter:blur(1px); }
 .al-splash .floor { width:200px; height:16px; margin-top:4px; border-radius:50%;
-  background:radial-gradient(ellipse at center, rgba(232,163,61,0.22), rgba(232,163,61,0) 70%); animation:alSFloor 9s ease-in-out infinite; }
+  background:radial-gradient(ellipse at center, rgba(236,132,66,0.22), rgba(236,132,66,0) 70%); animation:alSFloor 9s ease-in-out infinite; }
 @keyframes alSIn { from { opacity:0; filter:blur(8px); } to { opacity:1; filter:none; } }
 @keyframes alSTilt { 0%, 100% { transform:rotateY(-16deg) rotateX(6deg); } 50% { transform:rotateY(16deg) rotateX(-3deg); } }
 @keyframes alSFloor { 0%, 100% { transform:scaleX(.82); opacity:.55; } 50% { transform:scaleX(1); opacity:.8; } }
@@ -825,11 +825,11 @@ SPLASH_CSS = """<style>
 .al-boot { width:min(520px, 100%); display:flex; flex-direction:column; gap:14px; font-family:'IBM Plex Mono', monospace; }
 .al-boot .segs { display:grid; grid-template-columns:repeat(24, minmax(0, 1fr)); gap:3px; }
 .al-boot .segs i { height:6px; background:#1B1E22; display:block; }
-.al-boot .segs i.f { background:#E8A33D; }
+.al-boot .segs i.f { background:#EC8442; }
 .al-boot ol { list-style:none; margin:0; padding:0; font-size:12px; line-height:2; color:#A3A8AE; }
 .al-boot li { display:flex; justify-content:space-between; gap:16px; animation:alSLine .4s ease-out both; }
-.al-boot li .run { color:#E8A33D; animation:alSPulse 1.2s ease-in-out infinite; }
-.al-boot .cur { font-size:12px; color:#E8A33D; letter-spacing:.12em; }
+.al-boot li .run { color:#EC8442; animation:alSPulse 1.2s ease-in-out infinite; }
+.al-boot .cur { font-size:12px; color:#EC8442; letter-spacing:.12em; }
 .al-boot .cur span { animation:alSBlink 1s steps(1) infinite; }
 @media (prefers-reduced-motion: reduce) { .al-splash *, .al-boot * { animation:none !important; } }
 </style>"""
@@ -844,7 +844,7 @@ def splash_logo_html(base, version=""):
         f"<i style='left:{rnd.uniform(0, 100):.2f}%;top:{rnd.uniform(0, 100):.2f}%;width:{s}px;height:{s}px;"
         f"opacity:{rnd.uniform(0.12, 0.5 if s > 1 else 0.4):.2f}'></i>"
         for s in (2 if rnd.random() > 0.88 else 1 for _ in range(70)))
-    front, back = _emblem_uri(base, (237, 233, 224), "full.png"), _emblem_uri(base, (232, 163, 61), "full.png")
+    front, back = _emblem_uri(base, (237, 233, 224), "full.png"), _emblem_uri(base, (236, 132, 66), "full.png")
     logo = (f"<div class='logo'><img class='back' src='{back}' alt=''><img class='front' src='{front}' "
             "alt='Aletheia, nebula discovery software'></div>" if front else
             "<div class='al-word' style='font-size:34px'>ALETHEIA</div>")
@@ -870,7 +870,7 @@ def splash_lines_html(lines, frac, detail="", seconds=None):
         elif state == "skip":
             right = "<span style='color:#7C8288'>SKIPPED</span>"
         else:
-            right = f"<span style='color:#E8A33D'>{_esc(state)}</span>"
+            right = f"<span style='color:#EC8442'>{_esc(state)}</span>"
         rows.append(f"<li><span>{_esc(text)}</span>{right}</li>")
         if state == "run" and detail:
             rows.append("<li style='animation:none;color:#7C8288;font-size:11px;line-height:1.5;padding:0 0 4px 14px'>"
@@ -885,7 +885,7 @@ def splash_lines_html(lines, frac, detail="", seconds=None):
 
 def services_html(base, key_ok, engine_ok, drive_ok, library_ok=False):
     """Session 28 header: what Aletheia can use right now (Session 29: and whether the sky library is there)."""
-    def dot(ok, label, off="#E2694F"):
+    def dot(ok, label, off="#E5484D"):
         return f"<span><span style='color:{'#8CC084' if ok else off}'>●</span> {label}</span>"
     return ("<div class='al-svc'>" + dot(engine_ok, "ENGINE") + dot(key_ok, "NOVA KEY") + dot(drive_ok, "DRIVE")
             + dot(library_ok, "LIBRARY", "#5A6066") + "</div>")
@@ -901,12 +901,12 @@ def pipeline_html(states):
     for k, name in enumerate(PIPE_STEPS, 1):
         st, note = states.get(name, ("todo", ""))
         mark = {"done": "✓", "on": "●", "fail": "✕"}.get(st, f"{k:02d}")
-        mc = {"done": "#8CC084", "on": "#E8A33D", "fail": "#E2694F"}.get(st, "#5A6066")
-        fg = "#7C8288" if st == "todo" else ("#E2694F" if st == "fail" else "#E6E2D8")
+        mc = {"done": "#8CC084", "on": "#EC8442", "fail": "#E5484D"}.get(st, "#5A6066")
+        fg = "#7C8288" if st == "todo" else ("#E5484D" if st == "fail" else "#E6E2D8")
         on = st == "on"
         out.append(
             f"<div style='display:flex;flex-direction:row;align-items:baseline;gap:10px;padding:8px 16px 6px;min-height:32px;"
-            f"border-right:1px solid #1B1E22;{'background:#15120A;box-shadow:inset 0 -2px 0 #E8A33D;' if on else ''}'>"
+            f"border-right:1px solid #1B1E22;{'background:#15120A;box-shadow:inset 0 -2px 0 #EC8442;' if on else ''}'>"
             f"<span style=\"font-family:'IBM Plex Mono',monospace;font-size:11px;color:{mc};"
             f"{'animation:alPulse 1.2s ease-in-out infinite;' if on else ''}\">{mark}</span>"
             "<span style='display:flex;flex-direction:column;line-height:1.25'>"
@@ -937,7 +937,7 @@ def result_cards_html(r, fov, auto, note, card_html, cspn_part):
     verdict = str(k.get("verdict", ""))
     words, colour = VERDICT_BADGE.get(verdict, (verdict.title(), "#A3A8AE"))
     if verdict.startswith("NOT CHECKED"):
-        words, colour = "Not checked: catalogues did not answer (press Analyse again)", "#E2694F"
+        words, colour = "Not checked: catalogues did not answer (press Analyse again)", "#E5484D"
     lines = summary_lines(r)
     alike = [x for x in lines if x.startswith(("Imposter flags", "Variable stars"))]
     ident = [x for x in lines if x not in alike]
@@ -1385,7 +1385,7 @@ class AletheiaApp:
             except Exception as exc:  # show the problem instead of silently freezing
                 self._batch = False
                 hl.log_problem("interface", exc)
-                self.status.value = f"<span style='color:#E8A33D'>Problem: {type(exc).__name__}: " \
+                self.status.value = f"<span style='color:#EC8442'>Problem: {type(exc).__name__}: " \
                                     f"{' '.join(str(exc).split())[:140]}</span>"
             finally:          # Session 28: the progress strip shows what is there now
                 if not self._busy:
@@ -1530,7 +1530,7 @@ class AletheiaApp:
         display(self.ui)
 
     def _set_info(self, title, text):
-        self.info.value = (f"<div style='border-left:2px solid #E8A33D;padding:4px 10px;margin:6px 0;"
+        self.info.value = (f"<div style='border-left:2px solid #EC8442;padding:4px 10px;margin:6px 0;"
                            f"font-size:13px'><b>{title}</b><br>{text}</div>")
 
     def _show_info(self, key, label):
@@ -1559,7 +1559,7 @@ class AletheiaApp:
         try:
             coord = ac.parse_position(self.pos.value)
         except Exception as exc:
-            self.status.value = f"<span style='color:#E8A33D'>Could not read that position: {exc}</span>"
+            self.status.value = f"<span style='color:#EC8442'>Could not read that position: {exc}</span>"
             return
         self._busy, t0 = True, time.time()
         self._now("ANALYSE")
@@ -1597,7 +1597,7 @@ class AletheiaApp:
                 card_html = re.sub(r"NOT CHECKED \(Unable to access[^)<]*\)?", "not checked (catalogues not reachable)", card_html)
             except Exception as exc:  # the scorecard must never block the rest of the screen
                 hl.log_problem("scorecard", exc)
-                self.card, card_html = None, f"<br><span style='color:#E8A33D'>Scorecard failed: {exc}</span>"
+                self.card, card_html = None, f"<br><span style='color:#EC8442'>Scorecard failed: {exc}</span>"
             note = self._coverage_text()
             self._sync_boxes()
             r = self.result
@@ -1729,7 +1729,7 @@ class AletheiaApp:
             adj = W.Button(description="Adjust", layout=W.Layout(width="80px"))
             adj.on_click(self._safe(lambda _b, k=key: self._open(k)))
             cells.append(W.VBox([W.HTML(f"<div style='font-family:monospace;font-size:12px'>{item['label']}</div>"),
-                                 img, W.HBox([adj, W.HTML(f"<div style='color:#E8A33D;font-family:monospace;"
+                                 img, W.HBox([adj, W.HTML(f"<div style='color:#EC8442;font-family:monospace;"
                                                           f"font-size:10px'>{hint}</div>")])]))
             self.grid_imgs[key] = img
             th = W.Image(value=self._png(key, self.THUMB), format="png",
@@ -1815,7 +1815,7 @@ class AletheiaApp:
                 if tgt[2] and not (self.size.value or "").strip():
                     self.size.value = f"{2 * tgt[2]:.2f}"
         if not text:
-            self.status.value = ("<span style='color:#E8A33D'>&nbsp;Central star: click the nebula on your picture "
+            self.status.value = ("<span style='color:#EC8442'>&nbsp;Central star: click the nebula on your picture "
                                  "first, or type a position in Go to</span>")
             return
         try:
@@ -1962,7 +1962,7 @@ class AletheiaApp:
         self.big.value = self._png(key, self.BIG, highlight=False)
         c = self._prepared(key)
         self.hist.value = histogram_png_fast(c["hist"], st["black"], st["white"])
-        self.big_note.value = f"<div style='color:#E8A33D;font-family:monospace;font-size:11px'>{c['note']}</div>"
+        self.big_note.value = f"<div style='color:#EC8442;font-family:monospace;font-size:11px'>{c['note']}</div>"
         if full:
             self.thumbs[key].value = self._png(key, self.THUMB, highlight=True)
             self.grid_imgs[key].value = self._png(key, 240)
@@ -2172,7 +2172,7 @@ class AletheiaApp:
         import base64
         name = Path(str(name)).name
         if Path(name).suffix.lower() not in up.IMAGE_TYPES:
-            self.mine_status.value = f"<span style='color:#E8A33D'>&nbsp;{name}: not an image type Aletheia reads</span>"
+            self.mine_status.value = f"<span style='color:#EC8442'>&nbsp;{name}: not an image type Aletheia reads</span>"
             return "refused"
         part = self._uploads() / (name + ".part")
         with open(part, "wb" if int(i) == 0 else "ab") as fh:
@@ -2257,7 +2257,7 @@ class AletheiaApp:
         uid = abs(hash((str(p), p.stat().st_mtime))) % 10 ** 8
         self.info.value = (f"<div style='margin:10px 0'><a id='dl{uid}' download='{p.name}' "
                            f"href='data:{mime};base64,{data}' style='display:inline-block;padding:8px 16px;"
-                           "border-radius:0;background:#E8A33D;color:#fff;text-decoration:none;font-weight:500'>"
+                           "border-radius:0;background:#EC8442;color:#fff;text-decoration:none;font-weight:500'>"
                            f"Download {p.name}</a> <span class='al-muted' style='margin-left:8px'>"
                            f"{p.stat().st_size / 1e6:.1f} MB</span></div>")
 
@@ -2345,13 +2345,33 @@ class AletheiaApp:
         if self._stop_req:
             raise up.StopRequested()
 
+    def _hook(self, event, *a):
+        """Session 45: tells the screen what the plate solve is doing (aletheia_glass); never stops a solve."""
+        fn = getattr(self, "_solve_hook", None)
+        if fn is None:
+            return
+        try:
+            fn(event, *a)
+        except Exception as exc:
+            hl.log_problem(f"loading picture: {event}", exc)
+
     def _mine_run(self):
+        if self._busy or not self.mine_files.value:
+            return self._mine_run_now()
+        before = self.mine_sol
+        self._hook("start")
+        try:
+            self._mine_run_now()
+        finally:
+            self._hook("solved" if self.mine_sol is not None and self.mine_sol is not before else "failed")
+
+    def _mine_run_now(self):
         self._now("SOLVE")
         if self._busy:
             self.mine_status.value = "&nbsp;Busy with another job: please wait for it to finish"
             return
         if not self.mine_files.value:
-            self.mine_status.value = "<span style='color:#E8A33D'>&nbsp;Choose an image first. The list is empty: put " \
+            self.mine_status.value = "<span style='color:#EC8442'>&nbsp;Choose an image first. The list is empty: put " \
                                      "your image in Aletheia/uploads in your Drive and press Refresh list.</span>"
             return
         import time
@@ -2371,7 +2391,8 @@ class AletheiaApp:
                                  scales_file=self.base / "config" / "plate_scales.json",
                                  index_dirs=self._index_dirs(),
                                  width_deg=getattr(self, "_width_override", None) or up.parse_width(self.mine_width.value),
-                                 budget_s=getattr(self, "_budget_override", None))
+                                 budget_s=getattr(self, "_budget_override", None),
+                                 preview=lambda d, c: self._hook("preview", d, c))
             up.save_solution(sol, self.base / "results" / "solved")
             self.mine_sol, self.mine_points, self.mine_known, self.mine_circle = sol, [], [], None
             self._clear_object(Path(str(self.mine_files.value)).name)
@@ -2379,14 +2400,14 @@ class AletheiaApp:
             self.mine_out.clear_output()
         except (up.StopRequested, KeyboardInterrupt):
             self._solve_log("stopped")
-            self.mine_status.value = ("<span style='color:#E8A33D'>&nbsp;Plate solve stopped. Nothing was changed; "
+            self.mine_status.value = ("<span style='color:#EC8442'>&nbsp;Plate solve stopped. Nothing was changed; "
                                       "press Plate solve to start again.</span>")
             return
         except Exception as exc:   # shown in this panel, never a silent stop
             self._solve_log("failed: " + " ".join(str(exc).split())[:200])
             if getattr(self, "_budget_override", None) is None:   # a circle's own solve has a fallback: not a problem
                 hl.log_problem("your image: plate solve", exc)
-            self.mine_status.value = f"<span style='color:#E8A33D'>&nbsp;Could not solve this image: " \
+            self.mine_status.value = f"<span style='color:#EC8442'>&nbsp;Could not solve this image: " \
                                      f"{' '.join(str(exc).split())[:320]}</span>"
             return
         finally:
@@ -2406,7 +2427,7 @@ class AletheiaApp:
             self.mine_known = known
             if known:   # Session 19b: name them in words too
                 names = "; ".join(f"{o['name']} ({o['kind']})" for o in known[:8])
-                self.mine_status.value += (f"<br>&nbsp;<span style='color:#E8A33D'>Catalogued in your image: {names}"
+                self.mine_status.value += (f"<br>&nbsp;<span style='color:#EC8442'>Catalogued in your image: {names}"
                                            f"{' ...' if len(known) > 8 else ''}</span>")
         except Exception as exc:
             hl.log_problem("your image: catalogued objects", exc)
@@ -2418,7 +2439,7 @@ class AletheiaApp:
                 display(HTML(up.viewer_html(sol, abs(hash((sol["path"], time.time()))) % 10 ** 8, known=known)))
         except Exception as exc:
             hl.log_problem("your image: viewer", exc)
-            self.mine_status.value += f"<br><span style='color:#E8A33D'>&nbsp;Solved, but the viewer failed: {exc}</span>"
+            self.mine_status.value += f"<br><span style='color:#EC8442'>&nbsp;Solved, but the viewer failed: {exc}</span>"
         # Session 27g: no automatic survey search of the image centre any more (it held the screen for up to two
         # minutes after every solve, and the nebula is rarely at the centre). Clicking the nebula searches there.
         self.mine_status.value += ("<br>&nbsp;Click the nebula on your image (or draw a circle round it) to search "
@@ -2461,13 +2482,13 @@ class AletheiaApp:
         elif (named := self._full_target()) is not None:   # Session 44d: the named object in the picture
             ra, dec, rad, _how = named
         else:
-            self.mine_status.value = ("<span style='color:#E8A33D'>&nbsp;Measure: click the nebula on your picture "
+            self.mine_status.value = ("<span style='color:#EC8442'>&nbsp;Measure: click the nebula on your picture "
                                       "first (or draw a circle round it)</span>")
             return
         try:
             m = me.measure(self.mine_sol, ra, dec, rad)
         except ValueError as exc:
-            self.mine_status.value = f"<span style='color:#E8A33D'>&nbsp;Could not measure: {exc}</span>"
+            self.mine_status.value = f"<span style='color:#EC8442'>&nbsp;Could not measure: {exc}</span>"
             return
         self.mine_meas = m
         # the measured outline becomes the object's size everywhere (report ring, dossier, emails)
@@ -2483,7 +2504,7 @@ class AletheiaApp:
             display(HTML(f"<div style='display:flex;gap:14px;align-items:flex-start;margin:6px 0 10px 0'>"
                          f"<img src='data:image/png;base64,{png}' style='width:300px;border-radius:0'>"
                          f"<div style='color:#E6E2D8;font-family:monospace;font-size:12px;line-height:1.7'>"
-                         f"<div style='color:#E8A33D;margin-bottom:4px'>Measured on your image (candidate)</div>"
+                         f"<div style='color:#EC8442;margin-bottom:4px'>Measured on your image (candidate)</div>"
                          f"{rows}<div style='color:#A3A8AE;margin-top:6px'>Blue: outer outline. Orange: ellipse at 10% "
                          f"of the peak, used as the size in the report and the submission pack.</div></div></div>"))
         self.mine_status.value = "&nbsp;Measured. The size and outline are now used in the report and the pack."
@@ -2594,7 +2615,7 @@ class AletheiaApp:
             else:
                 view = self._compare_view()
         except ValueError as exc:
-            self.mine_status.value = f"<span style='color:#E8A33D'>&nbsp;Could not compare: {exc}</span>"
+            self.mine_status.value = f"<span style='color:#EC8442'>&nbsp;Could not compare: {exc}</span>"
             return
         if int(self.mine_cmp_up.value or 1) > 1:   # Session 44b: nebula-safe enlargement
             try:
@@ -2696,7 +2717,7 @@ class AletheiaApp:
             try:
                 res = self._neb_result(protect)
             except TimeoutError as exc:
-                self.mine_status.value = f"<span style='color:#E8A33D'>&nbsp;{exc}</span>"
+                self.mine_status.value = f"<span style='color:#EC8442'>&nbsp;{exc}</span>"
                 return
             ring = None
             if centre is not None:
@@ -2719,7 +2740,7 @@ class AletheiaApp:
             from IPython.display import HTML, display
             display(HTML(sl.html(views, info, abs(hash(time.time())) % 10 ** 8, width=(680 if whole else 560))))
         fl = info.get("flags") or {}
-        warn = (f" <span style='color:#E8A33D'>Check 'Where it was changed': {fl['brighter']} filled pixels came out "
+        warn = (f" <span style='color:#EC8442'>Check 'Where it was changed': {fl['brighter']} filled pixels came out "
                 f"brighter than their surroundings.</span>" if fl.get("brighter") else "")
         self.mine_status.value = (f"&nbsp;Stars removed and emission maps made: {where} (viewing aids only: "
                                   f"measurements always use your original image). Artefact check: "
@@ -2903,7 +2924,7 @@ class AletheiaApp:
     def _full_card(self, steps, secs, running):
         rows = "".join(
             f"<div style='display:flex;gap:10px;padding:3px 0'><span style='width:18px;color:"
-            f"{'#8CC084' if ok else '#E8A33D'}'>{'&#10003;' if ok else '!'}</span><span style='width:250px'>{name}</span>"
+            f"{'#8CC084' if ok else '#EC8442'}'>{'&#10003;' if ok else '!'}</span><span style='width:250px'>{name}</span>"
             f"<span style='color:#A3A8AE'>{note}</span></div>" for name, ok, note in steps)
         head = ("Running..." if running else ("Done" if all(ok for _, ok, _ in steps) else "Done, with steps to look at"))
         self.mine_all_out.clear_output(wait=True)
@@ -2911,7 +2932,7 @@ class AletheiaApp:
             from IPython.display import HTML, display
             display(HTML(f"<div style='font-family:-apple-system,Segoe UI,sans-serif;color:#E6E2D8;font-size:12px;"
                          f"background:rgba(28,28,30,0.62);border:1px solid rgba(255,255,255,0.08);border-radius:0;"
-                         f"padding:12px 16px;margin:8px 0'><div style='color:#E8A33D;margin-bottom:6px'>Run everything on "
+                         f"padding:12px 16px;margin:8px 0'><div style='color:#EC8442;margin-bottom:6px'>Run everything on "
                          f"{html_escape(Path(str(self.mine_files.value or '')).stem)}: "
                          f"{head} ({secs:.0f} s)</div>{rows}<div style='color:#A3A8AE;margin-top:8px'>Nothing has been "
                          f"sent. Every result is a candidate assessment; the views of stars and emission are viewing "
@@ -3213,7 +3234,7 @@ class AletheiaApp:
             out = circ.make(parent, ra, dec, r, self._uploads())
         except Exception as exc:
             hl.log_problem("analyse circle: cut-out", exc)
-            self.mine_status.value = (f"<span style='color:#E8A33D'>&nbsp;Could not cut the circle out: "
+            self.mine_status.value = (f"<span style='color:#EC8442'>&nbsp;Could not cut the circle out: "
                                       f"{html_escape(' '.join(str(exc).split())[:200])}</span>")
             return
         self._mine_list()
@@ -3309,7 +3330,7 @@ class AletheiaApp:
             return False
         tgt = self._full_target()
         if tgt is None:
-            self.mine_status.value = (f"<span style='color:#E8A33D'>&nbsp;{what}: click the nebula on your picture "
+            self.mine_status.value = (f"<span style='color:#EC8442'>&nbsp;{what}: click the nebula on your picture "
                                       "first (or draw a circle round it, or press Run all and Aletheia picks the "
                                       "most nebula-like glow)</span>")
             return False
@@ -3333,7 +3354,7 @@ class AletheiaApp:
         except Exception as exc:   # never leave the screen locked
             hl.log_problem(f"search at {what}", exc)
             self._busy = False
-            self.status.value = f"<span style='color:#E8A33D'>&nbsp;Search at {what} failed: " \
+            self.status.value = f"<span style='color:#EC8442'>&nbsp;Search at {what} failed: " \
                                 f"{' '.join(str(exc).split())[:140]}</span>"
 
     def _measure_here(self, r):
@@ -3455,7 +3476,7 @@ class AletheiaApp:
         todo = [t for ok, t in checks if ok is False]
         where = self._export(z, "Submission packs")
         self.status.value = (f"&nbsp;Saved {Path(z).name} in " + (where or "Aletheia/results/packs")
-                             + (f"<br><span style='color:#E8A33D'>&nbsp;Still to do: {', '.join(todo)}</span>"
+                             + (f"<br><span style='color:#EC8442'>&nbsp;Still to do: {', '.join(todo)}</span>"
                                 if todo else " (checklist complete)"))
         self.last_pack = dict(zip=z, todo=todo, folder=folder)
         if not offer:
@@ -3505,7 +3526,7 @@ def live_viewer_html(uid, coord, fov_arcmin, layers, start_index=0, ring_arcmin=
 <style>
  #W{uid} .aladin-logo-container, #W{uid} .aladin-logo {{ display:none !important; }}
  #W{uid} label {{ color:#A3A8AE; font-size:12px; display:block; margin-top:10px; }}
- #W{uid} input[type=range] {{ width:230px; accent-color:#E8A33D; }}
+ #W{uid} input[type=range] {{ width:230px; accent-color:#EC8442; }}
  #W{uid} select {{ background:#15181B; color:#E6E2D8; border:1px solid rgba(255,255,255,0.12); border-radius:0;
    padding:6px 10px; color-scheme:dark; }}
  #W{uid} select option {{ background:#15181B; color:#E6E2D8; }}
@@ -3520,8 +3541,8 @@ def live_viewer_html(uid, coord, fov_arcmin, layers, start_index=0, ring_arcmin=
    <span style="color:#A3A8AE;font-family:monospace;font-size:11px">&nbsp;wheel = zoom · drag = pan</span>
   </div>
   <div id="A{uid}" style="width:{w}px;height:{w}px;background:#000"></div>
-  <div id="C{uid}" style="font-family:monospace;color:#E8A33D;margin-top:4px">RA --  Dec --</div>
-  <div id="E{uid}" style="font-family:monospace;color:#E8A33D;font-size:11px"></div>
+  <div id="C{uid}" style="font-family:monospace;color:#EC8442;margin-top:4px">RA --  Dec --</div>
+  <div id="E{uid}" style="font-family:monospace;color:#EC8442;font-size:11px"></div>
   <div id="V{uid}" style="font-family:monospace;color:#555;font-size:10px"></div>
  </div>
  <div style="min-width:250px">
@@ -3563,8 +3584,8 @@ def live_viewer_html(uid, coord, fov_arcmin, layers, start_index=0, ring_arcmin=
    g.fillStyle = "#8c8c8c";
    h.forEach((v, i) => {{ const y = Math.log1p(v) / mx * (c.height - 4); g.fillRect(i * bw, c.height - y, Math.max(1, bw), y); }});
    const X = (z) => (Math.min(Math.max(z, L.stats.zlo), L.stats.zhi) - L.stats.zlo) / (L.stats.zhi - L.stats.zlo) * c.width;
-   g.fillStyle = "#E8A33D"; g.fillRect(X(-st.black), 0, 2, c.height);
-   g.fillStyle = "#E8A33D"; g.fillRect(X(st.white), 0, 2, c.height);
+   g.fillStyle = "#EC8442"; g.fillRect(X(-st.black), 0, 2, c.height);
+   g.fillStyle = "#EC8442"; g.fillRect(X(st.white), 0, 2, c.height);
  }}
  function layerFor(L) {{
    if (cache[L.id]) return cache[L.id];

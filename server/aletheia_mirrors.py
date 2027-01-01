@@ -196,7 +196,7 @@ def light():
     if not STATE.get("checked"):
         return "#5A6066", "CDS"
     if any(STATE.get(k + "_down") for k in ("simbad", "vizier")):
-        return "#E2694F", "CDS DOWN"
+        return "#E5484D", "CDS DOWN"
     if "cds.unistra.fr" not in STATE["simbad"] or "cds.unistra.fr" not in STATE["vizier"]:
-        return "#E8A33D", "CDS MIRROR"
+        return "#EC8442", "CDS MIRROR"
     return "#8CC084", "CDS"

@@ -280,7 +280,7 @@ def bookmark_page():
     import html as _h
     return ("<!doctype html><meta charset='utf-8'><title>Send to Aletheia</title>"
             "<style>body{font:15px 'Segoe UI',sans-serif;background:#1a1b1d;color:#e6e6e6;margin:40px;max-width:640px}"
-            "a.bm{display:inline-block;padding:10px 18px;background:#e2a23b;color:#1c1405;border-radius:8px;"
+            "a.bm{display:inline-block;padding:10px 18px;background:#E67C39;color:#1c1405;border-radius:8px;"
             "font-weight:600;text-decoration:none}</style><h2>Send to Aletheia</h2>"
             "<p>Drag this button to your browser's bookmarks bar (press Ctrl+Shift+B if the bar is hidden):</p>"
             f"<p><a class='bm' href=\"{_h.escape(BOOKMARKLET)}\">Send to Aletheia</a></p>"

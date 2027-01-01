@@ -690,7 +690,7 @@ def html(views, info, uid, width=560):
         ring = (f"<div title='target' style='position:absolute;left:{100 * fx:.2f}%;top:{100 * fy:.2f}%;"
                 f"width:{d:.2f}%;aspect-ratio:1;transform:translate(-50%,-50%);border:1px solid #E8A33D;"
                 f"border-radius:50%;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)'></div>")
-    flag_html = "<br>".join(("<span style='color:#E8A33D'>" + t + "</span>") if t.startswith(("WARNING", "note"))
+    flag_html = "<br>".join(("<span style='color:#EC8442'>" + t + "</span>") if t.startswith(("WARNING", "note"))
                             else t for t in flags_text(info["flags"])) if info.get("flags") else ""
     return f"""
 <div style='font-family:-apple-system,Segoe UI,sans-serif;color:#E6E2D8;font-size:12px'>
@@ -705,14 +705,14 @@ def html(views, info, uid, width=560):
    </div>
   </div>
   <div style='max-width:360px;line-height:1.6;color:#A3A8AE'>
-   <div style='color:#E8A33D;margin-bottom:4px'>Viewing aids only</div>
+   <div style='color:#EC8442;margin-bottom:4px'>Viewing aids only</div>
    {note}.{' Whole image; the amber ring is the target.' if info.get('whole') and info.get('ring') else (' Whole image.' if info.get('whole') else '')}<br><br>
    Stars removed: faint and ordinary stars are filled smoothly from all sides; the glow of burnt-out stars
    is measured ring by ring and subtracted, so the nebula under it stays real data. Nothing else changes.<br>
    Emission maps: grey is sky, lighter is more light in that colour than the stars have, darker is less.
    A star whose colour differs from the average leaves a small mark.<br><br>
    Measurements and verdicts always use your original image.<br><br>
-   <span style='color:#E8A33D'>Artefact check</span><br>{flag_html}
+   <span style='color:#EC8442'>Artefact check</span><br>{flag_html}
   </div>
  </div>
 </div>
