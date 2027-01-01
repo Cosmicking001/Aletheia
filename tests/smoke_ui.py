@@ -63,7 +63,8 @@ async def main():
         # Session 45: the glass finish (lights, font, view switch, its off switch)
         n = await pg.locator(".lights .lt").count()
         check(n == 7, f"seven status lights ({n})")
-        check(await pg.evaluate("document.fonts.load('600 13px \"Aletheia Sora\"').then(f => f.length > 0)"), "Sora is loaded")
+        for face in ("Aletheia Sans", "Aletheia Mono"):
+            check(await pg.evaluate(f"document.fonts.load('600 13px \"{face}\"').then(f => f.length > 0)"), f"{face} is loaded")
         for cls in ("ws-to-grid", "ws-to-live"):
             await pg.locator("." + cls).first.click()
             await pg.wait_for_timeout(900)
@@ -273,6 +274,20 @@ async def main():
             await pg.get_by_role("button", name="Run all", exact=True).first.click()
             await pg.wait_for_timeout(1500)
             await wait_idle(pg, 200)
+            # Session 49: the metal really flows, in the capsule, its drop, the beads and the rail
+            await pg.locator(".ws-sec-run").first.click()
+            await pg.wait_for_timeout(600)
+            snap = """(() => Object.fromEntries([["edge", ".ws-insp .nv > canvas.lq"], ["drop", ".nv > i > canvas.lq"], ["bead", ".ws-body .rt > i > canvas.lq"], ["rail", ".ws-body .rc-g > u > canvas.lq"]].map(([n, s]) => {
+                const c = document.querySelector(s); if (!c || !c.width) return [n, null]; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let v = 0; for (let i = 0; i < d.length; i += 4) v += d[i + 3] ? d[i] * ((i % 97) + 1) : 0; return [n, v]; })))()"""
+            one = await pg.evaluate(snap)
+            await pg.wait_for_timeout(900)
+            two = await pg.evaluate(snap)
+            for part in one:
+                check(one[part] and two[part] and one[part] != two[part], f"liquid metal flows: {part}")
+            await pg.locator(".rc-t").first.click()
+            await pg.wait_for_timeout(300)
+            check(await pg.evaluate("document.querySelector('.aletheia.ws').dataset.run") == "line", "the steps can be shown down the page")
+            await pg.locator(".rc-t").first.click()
             says = " ".join((await pg.locator(".ws-insp .nvw").first.inner_text()).split())
             check("Known supernova remnant" in says, f"the known remnant is recognised ({says})")
         check(not errs, "no browser errors" + (f": {errs[:3]}" if errs else ""))

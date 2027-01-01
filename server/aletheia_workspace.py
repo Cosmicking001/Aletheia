@@ -85,8 +85,8 @@ CSS = r"""<style>
 .aletheia.ws { --ws:#1A1B1D; --bar:#202225; --pane:#232528; --raise:#2B2E32; --hover:#30343A; --line:#36393E;
   --line2:#43474D; --ink:#F3F3F3; --ink2:#C6CACF; --ink3:#9A9FA5; --gold:#E67C39; --sel:#35506E; --selink:#DCE8F5;
   --green:#8CC38A; --rust:#E07A5F; --img:#0B0B0C;
-  --wui:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
-  --wnum:"Cascadia Mono","Cascadia Code",Consolas,"SF Mono",Menlo,monospace;
+  --wui:"Aletheia Sans","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --wnum:"Aletheia Mono","Cascadia Mono",Consolas,"SF Mono",Menlo,monospace;
   background:var(--ws) !important; color:var(--ink); border:0 !important; padding:0 !important;
   height:100vh; overflow:hidden; display:flex !important; flex-direction:column !important;
   -webkit-font-smoothing:auto; text-rendering:geometricPrecision; color-scheme:dark; }
@@ -271,7 +271,7 @@ CSS = r"""<style>
 .aletheia.ws .ws-body.is-next > *:not(.ws-next) { display:none !important; }
 .aletheia.ws .ws-body:not(.is-next) > .ws-next { display:none !important; }
 .ws-next img { display:block; max-width:100%; max-height:calc(100vh - 230px); width:auto; }
-.ws-nextsay { font:13.5px var(--wui); color:var(--ink2); margin:2px 0 10px; } .ws-nextsay b { color:var(--ink); font-weight:600; }
+.ws-nextsay { font:13px var(--wui); color:var(--ink2); margin:2px 0 10px; } .ws-nextsay b { color:var(--ink); font-weight:600; }
 .aletheia.ws.night .ws-next img { filter:grayscale(1) sepia(1) hue-rotate(-38deg) saturate(6) brightness(.5); }
 .aletheia.ws .ws-body [id^="V"] label { font-size:13px; color:var(--ink2); }
 /* the central-star window in the workspace palette */
@@ -349,7 +349,7 @@ CSS = r"""<style>
 .aletheia.ws[data-view="inspect"] .ws-seg button.ws-to-inspect { background:rgba(0,0,0,.28) !important; color:var(--ink) !important;
   box-shadow:inset 0 1px 3px rgba(0,0,0,.5) !important; }
 /* sharper text on Windows: hinted Segoe UI, no geometric precision */
-.aletheia.ws { --wui:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif; text-rendering:optimizeLegibility !important; --ink3:#A7ACB2; }
+.aletheia.ws { --wui:"Aletheia Sans","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif; text-rendering:optimizeLegibility !important; --ink3:#A7ACB2; }
 /* the tools: a light touch of glass (about a quarter strength) */
 .aletheia.ws .ws-tools button, .aletheia.ws .ws-acts button, .aletheia.ws .ws-wt button:not(.ws-go-image):not(.ws-go-field) {
   border-radius:7px !important; border:1px solid rgba(255,255,255,.10) !important;
@@ -410,7 +410,7 @@ html:has(.aletheia.ws), body:has(.aletheia.ws) { overflow:hidden !important; hei
 .aletheia.ws .ws-explorer { overflow-x:hidden !important; } .aletheia.ws .ws-explorer .widget-html, .aletheia.ws .ws-explorer .widget-html-content { max-width:100%; }
 .ws-steps { margin:0 !important; } .ws-step { border-radius:16px; padding:0 10px !important; }
 .aletheia.ws .ws-explorer .ws-pane-in { height:auto !important; flex:none !important; } .aletheia.ws .ws-explorer .ws-pane-in > * { flex:none !important; max-width:100%; }
-.ws-step { height:28px; font-size:13.5px; } .aletheia.ws .ws-explorer .ws-h { padding:9px 0 4px; }
+.ws-step { height:28px; font-size:13px; } .aletheia.ws .ws-explorer .ws-h { padding:9px 0 4px; }
 .aletheia.ws .ws-explorer [title="Drop images here, or click to choose"] { padding:9px 11px !important; margin:0 0 6px !important; }
 .aletheia.ws .ws-explorer [title="Drop images here, or click to choose"] .t2 { display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden; }
 .aletheia.ws .ws-explorer .ws-credit { gap:4px; }
@@ -429,7 +429,7 @@ html:has(.aletheia.ws), body:has(.aletheia.ws) { overflow:hidden !important; hei
 /* one process at a time in the picture window */
 .aletheia.ws .ws-secs { flex:none; height:40px; align-items:center; gap:6px; padding:0 10px; background:var(--img); border-bottom:1px solid var(--line); overflow:hidden; }
 .aletheia.ws[data-win="field"] .ws-secs { display:none !important; }
-.aletheia.ws .ws-secs button { height:28px !important; padding:0 13px !important; font-size:12.5px !important; flex:0 0 auto; margin:0; width:auto !important; }
+.aletheia.ws .ws-secs button { height:28px !important; padding:0 13px !important; font-size:13px !important; flex:0 0 auto; margin:0; width:auto !important; }
 .aletheia.ws .ws-secs button:not(.has) { opacity:.42; pointer-events:none; }
 .aletheia.ws.ws:not([data-sec]) .ws-secs button.ws-sec-picture, .aletheia.ws.ws[data-sec="picture"] .ws-secs button.ws-sec-picture, .aletheia.ws.ws[data-sec="run"] .ws-secs button.ws-sec-run,
 .aletheia.ws.ws[data-sec="measure"] .ws-secs button.ws-sec-measure, .aletheia.ws.ws[data-sec="blink"] .ws-secs button.ws-sec-blink, .aletheia.ws.ws[data-sec="stars"] .ws-secs button.ws-sec-stars {
@@ -450,7 +450,7 @@ html:has(.aletheia.ws), body:has(.aletheia.ws) { overflow:hidden !important; hei
 .ws-next img { max-height:calc(100vh - 262px) !important; border-radius:8px; }
 /* measure, stars and emission */
 .ms { display:flex; gap:20px; align-items:flex-start; } .ms img { width:min(56%,calc(100vh - 262px)); border-radius:8px !important; }
-.ms-t { font-size:13.5px; line-height:1.75; color:var(--ink); } .ms-t h4 { font:600 15px var(--wsd,var(--wui)); margin:0 0 8px; }
+.ms-t { font-size:13px; line-height:1.75; color:var(--ink); } .ms-t h4 { font:600 15px var(--wsd,var(--wui)); margin:0 0 8px; }
 .aletheia.ws .pv-stars [style*="max-width:90vw"] { width:min(100%,calc(100vh - 300px)) !important; min-width:300px; }
 .aletheia.ws .pv-stars [style*="flex-wrap:wrap"] { flex-wrap:nowrap !important; } .aletheia.ws .pv-stars [style*="flex-wrap:wrap"] > div:first-child { flex:0 1 auto; width:min(62%,calc(100vh - 300px)); }
 .aletheia.ws .pv-stars [style*="flex-wrap:wrap"] > div:last-child { flex:1 1 220px; max-width:400px; max-height:calc(100vh - 270px); overflow:auto; }
@@ -486,7 +486,7 @@ html:has(.aletheia.ws), body:has(.aletheia.ws) { overflow:hidden !important; hei
 /* Session 49: real Windows scroll bars take room, so nothing may depend on them; the page itself never scrolls */
 html:has(.aletheia.ws), .aletheia.ws { color-scheme:dark; } .aletheia.ws * { scrollbar-width:thin; scrollbar-color:#4A4F56 transparent; }
 .lm-BoxPanel-child:has(.aletheia.ws), .jp-Notebook:has(.aletheia.ws), #rendered_cells:has(.aletheia.ws), .jp-Cell:has(.aletheia.ws), .lm-Widget:has(> .aletheia.ws) { overflow:hidden !important; }
-.aletheia.ws .ws-cw-head { overflow:hidden; } .aletheia.ws .ws-body.img [id^="V"] label { white-space:nowrap; font-size:11.5px; } .aletheia.ws .ws-body.img [id^="V"] > div:first-child > div:first-child { display:flex; flex-wrap:nowrap; align-items:center; gap:10px; }
+.aletheia.ws .ws-cw-head { overflow:hidden; } .aletheia.ws .ws-body.img [id^="V"] label { white-space:nowrap; font-size:12px; } .aletheia.ws .ws-body.img [id^="V"] > div:first-child > div:first-child { display:flex; flex-wrap:nowrap; align-items:center; gap:10px; }
 .aletheia.ws .ws-body.img [id^="V"] label input { margin:0 3px 0 0; vertical-align:-2px; }
 .aletheia.ws .ws-win .ws-body canvas[id^="M"] { max-height:calc(100vh - 334px); } .aletheia.ws .ws-body.img { overflow-x:hidden; }
 .cw-note { box-sizing:border-box; width:0; min-width:100%; font-size:12px; line-height:1.4; color:var(--ink2); padding:8px 16px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

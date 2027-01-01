@@ -3169,6 +3169,12 @@ class AletheiaApp:
         """Session 49: the run as one line of eight beads, all there from the start; each opens its own view."""
         done = {st[0]: st for st in steps}
         cur = next((n for n, _ in self.RUN_STEPS if n not in done), None) if running else None
+        # the step whose explanation is shown when the mouse is elsewhere: the verdict at the end, the newest before that
+        pick = steps[-1][0] if running and steps else "Known or new" if "Known or new" in done else steps[-1][0] if steps else None
+        what = "Run all"
+        if "Known or new" in done and self.result is not None:
+            k = self.result["known"]
+            what = (xm.identify(k, self.result.get("official"))[0] or (k.get("is_object") or {}).get("name") or self.result["desc"]["pn_g"])
         tiles = []
         for name, go in self.RUN_STEPS:
             _n, ok, note, big = done.get(name, (name, None, "", ""))
@@ -3178,7 +3184,7 @@ class AletheiaApp:
             if name == "Known or new" and ok is not None and self.result is not None:
                 neon = " nv-" + known_level(self.result["known"])[0]
             big = big or ("working" if state == "on" else "waiting" if running else "not run")
-            tiles.append(f"<div class='rt {state}{neon}' data-go='{go if ok is not None else ''}' title='{html_escape(note)}'>"
+            tiles.append(f"<div class='rt {state}{neon}{" pick" if name == pick else ""}' data-go='{go if ok is not None else ''}' title='{html_escape(note)}'>"
                          f"<i></i><div class='rt-h'>{name}</div><div class='rt-b'>{html_escape(big)}</div>"
                          f"<div class='rt-n'>{html_escape(note)}</div></div>")
         n_ok, look = sum(1 for st in steps if st[1]), [st for st in steps if not st[1]]
@@ -3187,9 +3193,12 @@ class AletheiaApp:
         self.mine_all_out.clear_output(wait=True)
         with self.mine_all_out:
             from IPython.display import HTML, display
-            display(HTML(f"<div class='runcard'><div class='rc-h'><b>{html_escape(Path(self._run_file).stem)}</b>"
-                         f"<div class='rc-s {'on' if running else 'end'}'>{head}<span>{secs:.0f} s</span></div></div>"
-                         f"<div class='rc-g'><u style='height:calc({max(0, len(steps) - (0 if running else 1)) / 7 * 100:.1f}% - {max(0, len(steps) - (0 if running else 1)) / 7 * 42:.0f}px)'></u>{''.join(tiles)}</div>"
+            part = max(0, min(7, len(steps) - (0 if running else 1))) / 7
+            display(HTML(f"<div class='runcard'><div class='rc-h'><div><b>{html_escape(what)}</b><small>{html_escape(Path(self._run_file).stem)}</small></div>"
+                         f"<div class='rc-s {'on' if running else 'end'}'>{head}<span>{secs:.0f} s</span></div>"
+                         "<span class='rc-t' role='button' tabindex='0' title='Show the steps across or down the page' aria-label='Show the steps across or down the page'>"
+                         "<svg viewBox='0 0 16 16' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round'><path d='M5 3.5h9M5 8h9M5 12.5h9'/><circle cx='2' cy='3.5' r='.6'/><circle cx='2' cy='8' r='.6'/><circle cx='2' cy='12.5' r='.6'/></svg></span></div>"
+                         f"<div class='rc-g' style='--f:{part:.4f}'><u></u>{''.join(tiles)}</div>"
                          "<div class='rc-f'>Nothing has been sent. Every result is a candidate assessment.</div></div>"))
 
     def _full_summary_file(self, steps, secs):

@@ -1158,7 +1158,7 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    const cosd = Math.max(0.05, Math.cos(g.dec[jm][im] * Math.PI / 180));
    const rstep = nice(dstep / cosd, [1/240, 2/240, 5/240, 10/240, 15/240, 30/240, 1/4, 2/4, 5/4, 10/4, 15/4, 30/4, 15, 30, 75]);
    cx.save(); cx.lineWidth = 1; cx.strokeStyle = "rgba(170,180,190,0.30)"; cx.fillStyle = "rgba(200,206,212,0.85)";
-   cx.font = (11 * U).toFixed(1) + "px 'Cascadia Mono', Consolas, monospace";
+   cx.font = (11 * U).toFixed(1) + "px 'Aletheia Mono', 'Cascadia Mono', Consolas, monospace";
    const line = (pts, label, where) => {{ if (pts.length < 2) return; cx.beginPath();
      pts.forEach((p, k) => {{ const c = toCv(p[0], p[1]); k ? cx.lineTo(c[0], c[1]) : cx.moveTo(c[0], c[1]); }}); cx.stroke();
      const vis = pts.map((p) => toCv(p[0], p[1])).filter((c) => c[0] >= 0 && c[1] >= 0 && c[0] <= cv.width && c[1] <= cv.height);
@@ -1191,7 +1191,7 @@ def viewer_html(sol, uid, width=760, callback="aletheia.pick", known=None, circl
    const lenArc = nice(fieldArc / 6, [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60]), px = lenArc * 60 / g.scale * s;
    cx.strokeStyle = cx.fillStyle = "rgba(220,224,228,0.9)"; cx.lineWidth = 1.5; cx.beginPath();
    cx.moveTo(cv.width - 14 - px, cv.height - 14); cx.lineTo(cv.width - 14, cv.height - 14); cx.stroke();
-   cx.font = (11 * U).toFixed(1) + "px 'Cascadia Mono', Consolas, monospace"; const lab = lenArc >= 1 ? lenArc + "'" : Math.round(lenArc * 60) + '"';
+   cx.font = (11 * U).toFixed(1) + "px 'Aletheia Mono', 'Cascadia Mono', Consolas, monospace"; const lab = lenArc >= 1 ? lenArc + "'" : Math.round(lenArc * 60) + '"';
    cx.fillText(lab, cv.width - 14 - cx.measureText(lab).width, cv.height - 14 - 5 * U);
    cx.restore(); }}
  const COLOURS = {{"PN": "#F2D27A", "possible PN": "#F2D27A", "H II region": "#E5484D", "SNR": "#C98BD9",

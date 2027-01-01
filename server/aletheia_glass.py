@@ -6,7 +6,7 @@ Only the look of a few things that were already there, in the browser, never the
 - the status lights (Engine, Nova key, ...) as glass pills that say what they mean, and the step lights
 - Solve, Run all and Night: a slow silver rim that bends under the mouse or a finger (assets/ring.js, source in ring_src)
 - the plate-solve loading: your emblem in a voice ring over your faint picture; it fades onto the real viewer
-- Sora for headings, menus and buttons (kept with the app, so it works offline); long reading text stays Segoe UI
+- Geist for everything and Geist Mono for coordinates (kept with the app, so they work offline)
 View > Liquid effects turns the glass and the motion off (for a slow laptop); it is remembered in that browser.
 
 install(ui, base)   called by aletheia_workspace.apply
@@ -75,21 +75,25 @@ def preview_uri(disp, rgb, side=960):
 
 
 def _font():
-    f = HERE / "assets" / "sora.woff2"
-    try:
-        return ("@font-face{font-family:'Aletheia Sora';font-weight:100 800;font-display:swap;src:url(data:font/woff2;base64,"
-                + base64.b64encode(f.read_bytes()).decode() + ") format('woff2');}")
-    except OSError:
-        return ""      # the fallback in --wsd is used
+    """Session 49: one family for everything, Geist, and its own Geist Mono for coordinates (both SIL OFL, kept with the app)."""
+    out = ""
+    for name, file in (("Aletheia Sans", "geist.woff2"), ("Aletheia Mono", "geist-mono.woff2")):
+        try:
+            data = base64.b64encode((HERE / "assets" / file).read_bytes()).decode()
+        except OSError:
+            continue       # the fallbacks named beside it are used
+        out += (f"@font-face{{font-family:'{name}';font-weight:100 900;font-display:swap;"
+                f"src:url(data:font/woff2;base64,{data}) format('woff2');}}")
+    return out
 
 
 CSS = r"""
-/* ---- Sora for names, menus and buttons; reading text stays as it is ---- */
-.aletheia.ws { --wsd:"Aletheia Sora","Segoe UI",system-ui,sans-serif; }
+/* ---- one typeface: Geist, in 12, 13, 14, 15 and 18 px only ---- */
+.aletheia.ws { --wsd:var(--wui); }
 .aletheia.ws button, .aletheia.ws .ws-menubar button.ws-mb, .aletheia.ws .ws-menubar button.ws-mi, .aletheia.ws .ws-h,
 .aletheia.ws .ws-pt, .aletheia.ws .ws-step, .aletheia.ws .ws-brand, .aletheia.ws .al-svc, .aletheia.ws .al-svc span,
 .aletheia.ws .ws-cw-title, .aletheia.ws .ws-insp .al-title, .ws-solve { font-family:var(--wsd) !important; }
-.aletheia.ws button { font-size:12.5px !important; }
+.aletheia.ws button { font-size:13px !important; }
 .aletheia.ws .ws-menubar button.ws-mb { font-size:13px !important; }
 .aletheia.ws .ws-menubar button.ws-mi { font-size:13px !important; }
 .aletheia.ws .ws-tools button { white-space:nowrap; }
@@ -145,7 +149,7 @@ ON[data-view="inspect"] .ws-seg button.ws-to-inspect { background:none !importan
 .aletheia.ws .lights { display:flex; gap:5px; flex-wrap:nowrap; overflow:visible; }
 .aletheia.ws .ws-menu .widget-html, .aletheia.ws .ws-menu .widget-html-content { overflow:visible !important; }
 .aletheia.ws .lt { position:relative; display:inline-flex; align-items:center; gap:7px; height:24px; padding:0 10px 0 7px; border-radius:12px;
-  font-size:11.5px; font-weight:500; color:#C6CACF; white-space:nowrap; line-height:1; cursor:default; outline-offset:2px; }
+  font-size:12px; font-weight:500; color:#C6CACF; white-space:nowrap; line-height:1; cursor:default; outline-offset:2px; }
 ON .lt { background:linear-gradient(rgba(255,255,255,.10),rgba(255,255,255,.03));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.24),inset 0 -1px 0 rgba(255,255,255,.09); }
 .aletheia.ws .lt:hover { color:#fff; }
@@ -189,7 +193,7 @@ ON .ws-status .al-loader img { position:absolute; inset:3px; width:16px !importa
 .ws-solve .ringbox { position:relative; width:290px; height:290px; flex:none; margin:-40px 0 -18px; } .ws-solve .ringbox > div { position:absolute; inset:0; }
 .ws-solve .logo { position:absolute; left:50%; top:50%; width:116px; height:116px; margin:-58px; background:linear-gradient(#fff,#D9D5EE); will-change:transform;
   -webkit-mask:var(--emblem) center/contain no-repeat; mask:var(--emblem) center/contain no-repeat; }
-.ws-solve b { font-size:20px; font-weight:600; } .ws-solve .say { font-size:13.5px; color:#D6DADE; max-width:560px; min-height:20px; margin-top:4px; }
+.ws-solve b { font-size:18px; font-weight:600; } .ws-solve .say { font-size:13px; color:#D6DADE; max-width:560px; min-height:20px; margin-top:4px; }
 .ws-solve small { font-size:13px; color:#A5ABB2; margin-top:3px; font-variant-numeric:tabular-nums; }
 
 /* ---- Session 48: the quiet silver edge (workspace, actions, window bar): one faint glint, slowly travelling ---- */
@@ -214,38 +218,48 @@ ON button.glint::after { animation:wsSilver 5s linear 1; }
 .nv-known { --n:255,104,118; --a:255,80,170; --b:255,110,120; --c:255,150,90; } .nv-maybe { --n:255,190,96; --a:255,110,120; --b:255,170,90; --c:255,214,120; }
 .nv-new { --n:92,224,150; --a:90,120,255; --b:60,190,240; --c:92,224,150; } .nv-none { --n:176,184,194; --a:150,158,170; --b:200,206,214; --c:150,158,170; }
 .runcard { max-width:860px; font-size:13px; color:#E9EBED; }
-.rc-h { display:flex; justify-content:space-between; align-items:baseline; gap:16px; margin:2px 2px 10px; } .rc-h b { font:600 17px/1.25 "Aletheia Sora","Segoe UI",sans-serif; overflow-wrap:anywhere; }
-.rc-s { flex:none; font:600 13px "Aletheia Sora","Segoe UI",sans-serif; } .rc-s span { margin-left:10px; font-weight:400; color:#A7ACB2; font-variant-numeric:tabular-nums; }
-.rc-g { --rail:linear-gradient(180deg,#eef1f5,#8d95a1 22%,#f4f6f9 38%,#7f8794 60%,#dfe3e9 80%,#99a1ad); position:relative; } .rc-f { margin:10px 2px 0 34px; font-size:12.5px; color:#A7ACB2; }
-.rc-g::before,.rc-g > u { content:""; position:absolute; left:12px; top:21px; width:2px; border-radius:2px; background:rgba(255,255,255,.1); } .rc-g::before { bottom:21px; }
-.rc-g > u { background:var(--rail); transition:height .6s; }
-.rt { position:relative; display:grid; grid-template-columns:26px 138px 132px minmax(0,1fr); align-items:center; min-height:42px; border-radius:12px; padding-right:12px; }
-.rt + .rt { box-shadow:0 -1px 0 -0px rgba(255,255,255,.045); } .rt-h { color:#BEC3C9; } .rt-b { font:600 13.5px/1.25 "Aletheia Sora","Segoe UI",sans-serif; color:#fff; font-variant-numeric:tabular-nums; padding-right:8px; }
-.rt-n { font-size:12.5px; line-height:1.38; color:#A7ACB2; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
-.rt[data-go]:not([data-go=""]) { cursor:pointer; } .rt[data-go]:not([data-go=""]):hover { background:rgba(255,255,255,.055); }
-.rt > i { position:relative; z-index:1; justify-self:center; width:10px; height:10px; border-radius:50%; background:radial-gradient(circle at 34% 28%,#fff,#c3c9d2 38%,#6d7582 78%,#aab1bc); box-shadow:0 0 0 4px #0c0c0d; }
-.rt.todo > i { width:8px; height:8px; background:#3a3f46; } .rt.todo .rt-h, .rt.todo .rt-b, .rt.todo .rt-n { color:#868d96; font-weight:400; }
-.rt.look > i { background:radial-gradient(circle at 34% 28%,#fff2dc,#ffbe60 45%,#a8621a); } .rt.look .rt-b { color:#FFCB85; }
-.rt.on > i { width:16px; height:16px; background:conic-gradient(#ff965a,#ff50aa,#be50ff,#5a5cff,#3c84ff,#aa5aff,#ff965a); -webkit-mask:radial-gradient(closest-side,transparent 56%,#000 62%); mask:radial-gradient(closest-side,transparent 56%,#000 62%); box-shadow:none; animation:wsTurn 1.8s linear infinite; }
+.rc-h { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; column-gap:16px; margin:0 2px 16px; }
+.rc-h b { display:block; font:600 18px/1.25 "Aletheia Sans","Segoe UI",sans-serif; letter-spacing:-.01em !important; color:#fff; overflow-wrap:anywhere; } .rc-h small { display:block; margin-top:2px; font-size:12px; color:#8F969F; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rc-s { font:500 13px/1.3 "Aletheia Sans","Segoe UI",sans-serif; color:#E9EBED; text-align:right; } .rc-s span { margin-left:10px; font-weight:400; color:#8F969F; font-variant-numeric:tabular-nums; }
+.aletheia.ws .rc-t { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:50%; cursor:pointer; color:#A7ACB2; } .rc-t:hover { background:rgba(255,255,255,.08); color:#fff; } .rc-t:focus-visible { outline:2px solid #fff; } .rc-t svg { width:16px; height:16px; }
+.rc-g { position:relative; } .rc-f { margin:12px 2px 0; font-size:12px; color:#8F969F; }
+.rc-g::before,.rc-g > u { content:""; position:absolute; border-radius:2px; } .rc-g::before { background:rgba(255,255,255,.09); } .rc-g > u { background:linear-gradient(100deg,#eef1f5,#8d95a1,#f4f6f9,#7f8794,#dfe3e9); } .rc-g > u.has-lq { background:none; }
+.rt { cursor:default; } .rt-h { font-size:13px; color:#B4B9BF; } .rt-b { font:600 13px/1.35 "Aletheia Sans","Segoe UI",sans-serif; color:#fff; font-variant-numeric:tabular-nums; } .rt-n { font-size:13px; line-height:1.45; color:#A7ACB2; overflow-wrap:anywhere; }
+.rt[data-go]:not([data-go=""]) { cursor:pointer; }
+/* the drops: still metal here, living metal painted over it by assets/liquid.js */
+.rt > i { position:relative; z-index:1; justify-self:center; align-self:center; width:18px; height:18px; border-radius:50%; background:radial-gradient(circle at 34% 28%,#fff,#c3c9d2 38%,#6d7582 78%,#aab1bc); }
+.rt.look { --n:255,196,112; --a:255,110,90; --b:255,176,80; --c:255,226,150; } .rt.look > i, .rt.nv-known > i, .rt.nv-maybe > i, .rt.nv-new > i { background:radial-gradient(circle at 34% 28%,#fff,rgb(var(--n)) 45%,rgb(var(--a)) 90%); }
+.rt.look .rt-b, .rt.nv-known .rt-b, .rt.nv-maybe .rt-b, .rt.nv-new .rt-b { color:rgb(var(--n)); }
+.rt.todo > i { width:12px; height:12px; background:#3a3f46; } .rt.todo .rt-h, .rt.todo .rt-b { color:#7C838C; font-weight:400; }
+.rt.on > i { width:28px; height:28px; margin:-5px; background:conic-gradient(#ff5c9e,#7561ff,#479eff,#ff5c9e); -webkit-mask:radial-gradient(closest-side,transparent 56%,#000 62%); mask:radial-gradient(closest-side,transparent 56%,#000 62%); animation:wsTurn 1.8s linear infinite; }
+.has-lq { background:none !important; animation:none !important; -webkit-mask:none !important; mask:none !important; } .aletheia.ws.ws canvas.lq.lq { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; max-width:none !important; max-height:none !important; margin:0 !important; border-radius:0 !important; display:block !important; pointer-events:none; }
 @keyframes wsTurn { to { transform:rotate(360deg); } }
-.rt.nv-known > i, .rt.nv-maybe > i, .rt.nv-new > i { width:12px; height:12px; background:radial-gradient(circle at 34% 28%,#fff,rgb(var(--n)) 45%,rgb(var(--a)) 90%); box-shadow:0 0 0 4px #0c0c0d,0 0 9px 3px rgba(var(--n),.28); }
-.rt.nv-known .rt-b, .rt.nv-maybe .rt-b, .rt.nv-new .rt-b { color:rgb(var(--n)); }
+/* no living metal (night, effects off, no WebGL): a thin line and small still beads */
+.aletheia.ws:not([data-run="line"]) .rc-g > u:not(.has-lq) { clip-path:inset(4px 0 round 1px); } .aletheia.ws[data-run="line"] .rc-g > u:not(.has-lq) { clip-path:inset(0 4px round 1px); } .aletheia.ws.night .rt:not(.on) > i, .aletheia.ws.night .nv > i { transform:scale(.62); }
+.aletheia.ws.night .rt.on > i { background:#D9534D !important; }
+/* rail (across) */
+.aletheia.ws:not([data-run="line"]) .rc-g { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); padding-bottom:58px; }
+.aletheia.ws:not([data-run="line"]) .rc-g::before { top:14px; left:6.25%; right:6.25%; height:2px; } .aletheia.ws:not([data-run="line"]) .rc-g > u { top:10px; left:6.25%; height:10px; width:calc(87.5% * var(--f)); }
+.aletheia.ws:not([data-run="line"]) .rt { display:grid; grid-template-rows:30px 36px auto; justify-items:center; text-align:center; padding:0 5px 10px; } .aletheia.ws:not([data-run="line"]) .rt-h { line-height:1.3; align-self:center; text-wrap:balance; } .aletheia.ws:not([data-run="line"]) .rt-b { text-wrap:balance; }
+.aletheia.ws:not([data-run="line"]) .rt-n { position:absolute; left:2px; right:2px; bottom:0; height:48px; display:flex; align-items:center; padding:0 14px; border-radius:12px; background:rgba(255,255,255,.045); text-align:left; opacity:0; pointer-events:none; transition:opacity .18s; } .aletheia.ws:not([data-run="line"]) .rt-n:empty { display:none; }
+.aletheia.ws:not([data-run="line"]) .rc-g:not(:hover) .rt.pick .rt-n, .aletheia.ws:not([data-run="line"]) .rc-g:hover .rt:hover .rt-n, .aletheia.ws:not([data-run="line"]) .rc-g:hover:not(:has(.rt:hover .rt-n:not(:empty))) .rt.pick .rt-n { opacity:1; }
+.aletheia.ws:not([data-run="line"]) .rt[data-go]:not([data-go=""]):hover .rt-h { color:#fff; }
+/* line (down) */
+.aletheia.ws[data-run="line"] .rc-g::before { left:15px; top:21px; bottom:21px; width:2px; } .aletheia.ws[data-run="line"] .rc-g > u { left:11px; top:21px; width:10px; height:calc((100% - 42px) * var(--f)); }
+.aletheia.ws[data-run="line"] .rt { position:relative; display:grid; grid-template-columns:32px 146px 138px minmax(0,1fr); align-items:center; min-height:42px; border-radius:12px; padding-right:12px; } .aletheia.ws[data-run="line"] .rt-b { padding-right:8px; } .aletheia.ws[data-run="line"] .rt-n { font-size:12px; line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.aletheia.ws[data-run="line"] .rt[data-go]:not([data-go=""]):hover { background:rgba(255,255,255,.055); }
 
-/* ---- Session 49: the verdict, a slim liquid metal capsule with a breath of the ring's neon ---- */
+/* ---- Session 49: the verdict, a slim liquid metal capsule in the voice ring's colours ---- */
 .aletheia.ws .al-card.nvw { margin:12px 14px 2px !important; padding:0 !important; border:0 !important; background:none !important; box-shadow:none !important; animation:none; }
-.nv { position:relative; isolation:isolate; display:flex; align-items:center; gap:11px; min-height:46px; box-sizing:border-box; padding:6px 18px 7px 16px; border-radius:23px; background:linear-gradient(180deg,#30343a,#191b1e 55%,#25282c); box-shadow:0 0 12px -1px rgba(var(--n),.17); }
-.nv::before, .nv::after { content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; }
-.nv::before { z-index:-1; padding:1.6px; background:linear-gradient(100deg,#f5f7fa,#7c8490 18%,#e4e8ee 34%,#6f7783 52%,#f5f7fa 68%,#8a929e 84%,#eef1f5); -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); }
-.nv.has-metal::before { display:none; } .nv .ws-metal { z-index:-1; border-radius:23px; }
-.nv::after { padding:2px; background:linear-gradient(100deg,rgba(var(--a),.95),rgba(var(--b),.55) 22%,transparent 42% 56%,rgba(var(--b),.5) 76%,rgba(var(--c),.95)); -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); mix-blend-mode:hard-light; }
-.nv.nv-none::after { display:none; }
-.nv > i { flex:none; width:12px; height:12px; border-radius:50%; background:radial-gradient(circle at 34% 28%,#fff,rgb(var(--n)) 46%,rgb(var(--a)) 92%); box-shadow:0 0 8px 1px rgba(var(--n),.3); }
-.nv > div { min-width:0; } .nv-k { display:block; font:500 12px/1.3 "Aletheia Sora","Segoe UI",sans-serif; color:rgb(var(--n)); } .nv b { display:block; font:600 14.5px/1.3 "Aletheia Sora","Segoe UI",sans-serif; color:#fff; overflow-wrap:anywhere; }
-.nv-s { margin:8px 4px 0 16px; font-size:13px; line-height:1.45; color:#C9CDD2; }
-.aletheia.ws.plain .nv { box-shadow:none; }
-.aletheia.ws .al-card.gc { margin:9px 14px 0 !important; padding:12px 15px 13px !important; border:0 !important; border-radius:14px !important; font-size:13.5px !important; overflow-wrap:anywhere;
+.nv { position:relative; isolation:isolate; display:flex; align-items:center; gap:12px; min-height:48px; box-sizing:border-box; padding:6px 20px 7px 14px; border-radius:24px; background:linear-gradient(180deg,#2c3035,#17191b 55%,#222528) !important; }
+.nv:not(.has-lq)::before { content:""; position:absolute; inset:0; border-radius:inherit; padding:1.6px; pointer-events:none; background:linear-gradient(100deg,rgb(var(--a)),#7c8490 22%,#e4e8ee 38%,#6f7783 55%,#f5f7fa 72%,rgb(var(--c))); -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); }
+.aletheia.ws.ws .nv > canvas.lq.lq { inset:-9px auto auto -9px !important; width:calc(100% + 18px) !important; height:calc(100% + 18px) !important; z-index:1; }
+.nv > i { position:relative; flex:none; width:22px; height:22px; border-radius:50%; background:radial-gradient(circle at 34% 28%,#fff,rgb(var(--n)) 46%,rgb(var(--a)) 92%); }
+.nv > div { min-width:0; } .nv-k { display:block; font:500 12px/1.35 "Aletheia Sans","Segoe UI",sans-serif; color:rgb(var(--n)); } .nv b { display:block; font:600 15px/1.3 "Aletheia Sans","Segoe UI",sans-serif; color:#fff; overflow-wrap:anywhere; }
+.nv-s { margin:9px 4px 0 14px; font-size:13px; line-height:1.5; color:#C9CDD2; }
+.aletheia.ws .al-card.gc { margin:9px 14px 0 !important; padding:12px 15px 13px !important; border:0 !important; border-radius:14px !important; font-size:13px !important; overflow-wrap:anywhere;
   background:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.03) 55%,rgba(255,255,255,.05)) !important; box-shadow:inset 0 1px 0 rgba(255,255,255,.17),inset 0 0 0 1px rgba(255,255,255,.045) !important; }
-.aletheia.ws .al-card.gc:last-child { margin-bottom:14px !important; } .aletheia.ws .al-card.gc h4 { font:600 13px "Aletheia Sora","Segoe UI",sans-serif !important; color:#F3F3F3 !important; margin:0 0 7px !important; }
+.aletheia.ws .al-card.gc:last-child { margin-bottom:14px !important; } .aletheia.ws .al-card.gc h4 { font:600 13px "Aletheia Sans","Segoe UI",sans-serif !important; color:#F3F3F3 !important; margin:0 0 7px !important; }
 .vr { display:grid; grid-template-columns:98px 1fr; gap:10px; padding:4px 0; line-height:1.45; } .vr + .vr { border-top:1px solid rgba(255,255,255,.07); } .vr.one { grid-template-columns:1fr; }
 .vr span { color:#A7ACB2; } .vr b { font-weight:500; color:#EDEFF1; } .gc details { margin-top:7px; } .gc summary { cursor:pointer; color:#BEC3C9; font-size:13px; }
 .aletheia.ws.night .nv-known, .aletheia.ws.night .nv-maybe, .aletheia.ws.night .nv-new, .aletheia.ws.night .nv-none { --n:190,62,56; }
@@ -254,7 +268,7 @@ ON button.glint::after { animation:wsSilver 5s linear 1; }
 
 /* ---- a short notice under the toolbar ---- */
 .ws-notice { position:fixed; z-index:400; left:50%; top:92px; transform:translate(-50%,-12px); max-width:min(640px,90vw); padding:11px 20px; border-radius:22px;
-  font:500 13.5px "Aletheia Sora","Segoe UI",system-ui,sans-serif; color:#F3F3F3; background:#30343A; box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 8px 26px rgba(0,0,0,.6);
+  font:500 13px "Aletheia Sans","Segoe UI",system-ui,sans-serif; color:#F3F3F3; background:#30343A; box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 8px 26px rgba(0,0,0,.6);
   opacity:0; visibility:hidden; pointer-events:none; transition:opacity .2s,transform .35s cubic-bezier(.3,1.4,.4,1),visibility 0s .35s; }
 .ws-notice.on { opacity:1; visibility:visible; transform:translate(-50%,0); transition-delay:0s; }
 .ws-notice.night { background:#2A0B0B; color:#D9534D; box-shadow:0 0 0 1px #6E2622; }
@@ -318,7 +332,7 @@ function render({ model }) {
     const r = root(), want = !noMetal && r && !plain() && !r.classList.contains("night");
     for (const [b, m] of metal) if (!want || !b.isConnected || !b.contains(m.host)) { try { m.stop(); } catch (e) {} b.classList.remove("has-metal"); metal.delete(b); }
     if (!want) return;
-    for (const [s, circle] of [[".ws-tools button.ic-solve", 0], [".ws-tools button.ic-run", 0], [".ws-tools button.ws-night-btn", 1], [".ws-insp .nv", 0]]) { const b = r.querySelector(s); if (!b || metal.has(b) || !b.offsetWidth) continue;
+    for (const [s, circle] of [[".ws-tools button.ic-solve", 0], [".ws-tools button.ic-run", 0], [".ws-tools button.ws-night-btn", 1]]) { const b = r.querySelector(s); if (!b || metal.has(b) || !b.offsetWidth) continue;
       try { const m = AletheiaRing.metal(b, !!circle); if (!m) { noMetal = true; return; } metal.set(b, m); b.classList.add("has-metal"); } catch (e) { noMetal = true; b.querySelectorAll(".ws-metal").forEach((x) => x.remove()); return; } }
   }
   let nextShine = 0, shineAt = 0;                 // Session 49: the slow shine visits one button at a time
@@ -397,18 +411,26 @@ function render({ model }) {
   }
   const timer = setInterval(beat, 320); setTimeout(beat, 60);
   const first = setInterval(() => { const r = root(); if (!r) return; clearInterval(first); if (store("aletheia.plain") === "1") r.classList.add("plain"); beat(); }, 100);
-  window.__aletheiaGlass = { stop() { clearInterval(timer); clearInterval(first); hide(); for (const m of metal.values()) { try { m.stop(); } catch (e) {} } metal.clear(); document.removeEventListener("pointermove", move); document.removeEventListener("pointerout", leave); document.removeEventListener("pointerdown", press); } };
+  const liquid = typeof AletheiaLiquid === "undefined" ? null : AletheiaLiquid.start({ root, off: () => { const r = root(); return !r || r.classList.contains("plain") || r.classList.contains("night"); } });
+  const layout = (v) => { const r = root(); if (r) r.dataset.run = v; }; setTimeout(() => layout(store("aletheia-run") || "rail"), 60);      // Run all across (rail) or down (line), remembered
+  const swap = (e) => { const b = e.target.closest ? e.target.closest(".rc-t") : null; if (!b || (e.type === "keydown" && e.key !== "Enter" && e.key !== " ")) return; e.preventDefault(); e.stopPropagation(); const v = root().dataset.run === "line" ? "rail" : "line"; store("aletheia-run", v); layout(v); };
+  document.addEventListener("click", swap); document.addEventListener("keydown", swap);
+  window.__aletheiaGlass = { stop() { if (liquid) liquid.stop(); document.removeEventListener("click", swap); document.removeEventListener("keydown", swap); clearInterval(timer); clearInterval(first); hide(); for (const m of metal.values()) { try { m.stop(); } catch (e) {} } metal.clear(); document.removeEventListener("pointermove", move); document.removeEventListener("pointerout", leave); document.removeEventListener("pointerdown", press); } };
 }
 export default { render };
 """
 
 
 def _ring():
-    """assets/ring.js (the ring and the silver rims); without it the emblem and the glass buttons are used."""
-    try:
-        return (HERE / "assets" / "ring.js").read_text(encoding="utf-8") + "\n"
-    except OSError:
-        return ""
+    """assets/ring.js (the ring and the silver rims) and assets/liquid.js (the liquid metal of the results); without them the
+    emblem, the glass buttons and the still metal of the styles are used."""
+    out = ""
+    for name in ("ring.js", "liquid.js"):
+        try:
+            out += (HERE / "assets" / name).read_text(encoding="utf-8") + "\n"
+        except OSError:
+            pass
+    return out
 
 
 def _widget_class():
