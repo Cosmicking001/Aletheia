@@ -477,11 +477,42 @@ def search_file(path, factor, scale_shown, palette=None, progress=None):
     if f > 1:
         a = _bin(np.asarray(a, np.float32), f) if a.ndim == 2 else np.stack([_bin(np.asarray(a[..., k], np.float32), f) for k in range(3)], -1)
     finds, info = search(a, scale_shown / factor * f, palette=palette, progress=progress)
+    order = lambda q: ("ABC".index(q["grade"]), -q["score"])
+    for q in sorted(finds, key=order)[:40]:                   # the close-ups of the lens, cut at full sharpness
+        q["lens"], q["span"] = _lens(a, q, scale_shown / factor * f)
     for q in finds:
         q["px"], q["py"] = (q["px"] + .5) * f - .5, (q["py"] + .5) * f - .5
         q.pop("map", None)
     info["full_height"], info["binned"] = int(grey.shape[0]), f
     return finds, info
+
+
+def _lens(a, q, scale, side=440):
+    """(JPEG as base64, width in arcsec) of a square round one find, for the zoom lens. a: full picture, row 0 = top."""
+    import base64
+    import io
+
+    from PIL import Image
+    h = int(round(max(1.6 * q["diameter_arcsec"] / scale, 18)))
+    x, y = int(round(q["px"])), int(round(q["py"]))
+    b = np.asarray(a[max(0, y - h):y + h + 1, max(0, x - h):x + h + 1], np.float32)
+    lo, hi = float(np.nanpercentile(b, .5)), float(np.nanpercentile(b, 99.7))
+    if b.ndim == 3:
+        hi = max(hi, lo + 50)                                 # empty sky is not blown up to noise
+    b = np.nan_to_num((b - lo) / (hi - lo + 1e-9))
+    pad = ((max(0, h - y), max(0, y + h + 1 - a.shape[0])), (max(0, h - x), max(0, x + h + 1 - a.shape[1])))
+    b = np.pad(b, pad + ((0, 0),) * (b.ndim - 2))             # at the picture's edge the rest stays black
+    im = Image.fromarray((np.clip(b, 0, 1) * 255).astype("uint8")).convert("RGB").resize((side, side), Image.BICUBIC)
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=88)
+    return base64.b64encode(buf.getvalue()).decode(), (2 * h + 1) * scale
+
+
+def _hms(ra, dec):
+    t = round((ra % 360) / 15 * 360000) % (24 * 360000)       # hundredths of a second
+    d = round(abs(dec) * 36000)                               # tenths of an arcsecond
+    return (f"{t // 360000:02d}:{t // 6000 % 60:02d}:{t % 6000 / 100:05.2f}",
+            f"{'-' if dec < 0 else '+'}{d // 36000:02d}:{d // 600 % 60:02d}:{d % 600 / 10:04.1f}")
 
 
 def place(finds, info, sol, known=()):
@@ -498,7 +529,7 @@ def place(finds, info, sol, known=()):
             rad = 60 * float(o.get("radius") or 0)
             if sep <= max(12.0, .6 * q["diameter_arcsec"]) and (not rad or rad < 4 * q["diameter_arcsec"]):
                 q["known"] = f"{o.get('plain') or o['name']} ({o['kind']})"
-            elif rad and sep < rad:
+            elif rad and sep < 1.15 * rad:
                 q["inside"] = f"{o.get('plain') or o['name']} ({o['kind']})"
     finds.sort(key=lambda q: ("ABC".index(q["grade"]), -q["score"]))
     for n, q in enumerate(finds, 1):
@@ -564,8 +595,19 @@ def view_html(finds, info, sol, uid, jpeg):
         notes.append(f"{len(good) - SHOWN} more are under weaker finds: strands inside large nebulae often look like this.")
     opt = "".join(f"<option value='{v}'{' selected' if (c['palette'] if c.get('chosen') else '') == v else ''}>{t}</option>"
                   for v, t in (("", "Read the colours"), ("HOO", "HOO"), ("SHO", "SHO")))
-    return f"""<div id="fd{uid}" class="fd"><div class="fd-pic"><svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMin meet">
-<image href="data:image/jpeg;base64,{jpeg}" width="{W}" height="{H}"/>{''.join(ring(q, 0) for q in first)}{''.join(ring(q, 1) for q in rest)}</svg></div>
+    import json
+    zoom = {}
+    for q in first + rest:
+        ra, dec = _hms(q["ra"], q["dec"])
+        d = q["diameter_arcsec"]
+        zoom[q["n"]] = dict(src=q.get("lens") or _cutout(sol, q, 440), ring=round(1.24 * d / (q.get("span") or 3 * d), 4), ra=ra, dec=dec,
+                            col=col(q), x=round(q["x"] + .5, 1), y=round(q["y"] + .5, 1),
+                            r=round(max(.62 * d / float(sol["scale"]), 9 * k), 1),
+                            t=f"{q['n']} · {q['grade']} · " + (f'{d:.0f}"' if d < 100 else f"{d / 60:.1f}'"))
+    zoom = json.dumps(zoom).replace("</", "<\\/")
+    return f"""<div id="fd{uid}" class="fd"><div class="fd-pic"><svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMinYMin meet">
+<image href="data:image/jpeg;base64,{jpeg}" width="{W}" height="{H}"/>{''.join(ring(q, 0) for q in first)}{''.join(ring(q, 1) for q in rest)}</svg>
+<div class="fd-z"><div class="fd-g"><div class="fd-lens"><img alt="" draggable="false"><u></u></div></div><div class="fd-c"><b></b><span></span><span></span></div></div></div>
 <div class="fd-side"><h4>{head}</h4><p>{' '.join(notes)}</p>
 <div class="fd-t"><select title="Which palette your picture uses">{opt}</select>{f'<label><input type="checkbox" class="fd-more"> weaker finds ({len(rest)})</label>' if rest else ''}</div>
 <div class="fd-l">{''.join(row(q, 0) for q in first)}{''.join(row(q, 1) for q in rest)}</div>
@@ -573,18 +615,54 @@ def view_html(finds, info, sol, uid, jpeg):
 <script>(() => {{ const r = document.getElementById("fd{uid}"); if (!r) return;
 const call = (n, a) => window.aletheiaBridge ? window.aletheiaBridge(n, a) : Promise.reject();
 const rows = [...r.querySelectorAll(".fd-i")], rings = [...r.querySelectorAll(".fd-r")];
-const on = (n, v) => {{ for (const e of [...rows, ...rings]) if (e.dataset.n === n) e.classList.toggle("on", v); }};
+const Z = {zoom}, W = {W}, H = {H}, pic = r.querySelector(".fd-pic"), svg = pic.querySelector("svg"), z = r.querySelector(".fd-z"), g = z.querySelector(".fd-g"),
+  im = z.querySelector("img"), u = z.querySelector("u"), c = z.querySelector(".fd-c").children;
+let cur = null, hot = null, docked = false;
+const fit = () => {{                       // the lens goes in the empty space under (or beside) the picture; without any, it floats over it
+  const w = pic.clientWidth, h = pic.clientHeight; if (!w || !h) return; const s = Math.min(w / W, h / H), fx = w - W * s - 14, fy = h - H * s - 14;
+  const below = fy >= 170 && fy * w >= fx * h, side = !below && fx >= 170; docked = below || side; z.classList.toggle("float", !docked);
+  const bw = below ? w : side ? fx : 176, bh = below ? fy : side ? h : 232, row = bw > bh * 1.55, D = Math.floor(Math.min(row ? bh : bw, row ? bw - 150 : bh - 64, 360));
+  z.classList.toggle("row", row); z.style.width = bw + "px"; z.style.height = bh + "px"; g.style.width = g.style.height = D + "px";
+  if (docked) {{ z.style.left = below ? "0" : W * s + 14 + "px"; z.style.top = below ? H * s + 14 + "px" : "0"; if (!cur && rows[0]) zoom(rows[0].dataset.n); }}
+  else if (cur) corner(s); }};
+const corner = (s) => {{ const q = Z[cur], w = W * s, h = H * s; z.style.left = (q.x * s < w / 2 ? w - 184 : 8) + "px"; z.style.top = (q.y * s < h / 2 ? h - 240 : 8) + "px"; }};
+const zoom = (n) => {{ const q = Z[n]; if (!q) return; z.classList.add("show"); if (n === cur) return; cur = n; im.src = "data:image/jpeg;base64," + q.src; im.alt = "Close-up of find " + n;
+  u.style.width = u.style.height = 100 * Math.min(q.ring, 1.2) + "%"; u.style.borderColor = q.col; c[0].textContent = q.t; c[1].textContent = "RA " + q.ra; c[2].textContent = "Dec " + q.dec;
+  im.getAnimations().forEach((a) => a.cancel()); if (!matchMedia("(prefers-reduced-motion: reduce)").matches) im.animate([{{ opacity: .35, transform: "scale(.93)" }}, {{ opacity: 1, transform: "none" }}], {{ duration: 190, easing: "cubic-bezier(.23,1,.32,1)" }});
+  if (!docked) corner(Math.min(pic.clientWidth / W, pic.clientHeight / H)); }};
+const on = (n) => {{ if (n === hot) return; hot = n; for (const e of [...rows, ...rings]) e.classList.toggle("on", e.dataset.n === n); if (n) zoom(n); else if (!docked) z.classList.remove("show"); }};
 const open = (n) => {{ const b = rows.find((e) => e.dataset.n === n); if (!b) return; for (const e of [...rows, ...rings]) e.classList.toggle("sel", e.dataset.n === n);
   const [a, d, q] = b.dataset.p.split(",").map(Number); call("aletheia.find", [a, d, q, +n]); }};
-for (const e of [...rows, ...rings]) {{ const n = e.dataset.n; e.addEventListener("mouseenter", () => on(n, true)); e.addEventListener("mouseleave", () => on(n, false)); e.addEventListener("click", () => open(n)); }}
+const at = (e) => {{                       // the ring nearest to the pointer, so crowded ones can be told apart
+  const m = svg.getScreenCTM(); if (!m) return null; const x = (e.clientX - m.e) / m.a, y = (e.clientY - m.f) / m.d; let best = null, bd = 1e9;
+  for (const q of rings) {{ if (q.classList.contains("weak") && !r.classList.contains("more")) continue; const t = Z[q.dataset.n], d = Math.hypot(t.x - x, t.y - y); if (d < t.r + 14 / m.a && d < bd) {{ bd = d; best = q.dataset.n; }} }}
+  return best; }};
+svg.addEventListener("pointermove", (e) => {{ const n = at(e); svg.style.cursor = n ? "pointer" : ""; on(n); }}); svg.addEventListener("pointerdown", (e) => on(at(e))); svg.addEventListener("pointerleave", () => on(null));
+svg.addEventListener("click", (e) => {{ const n = at(e); if (n) open(n); }});
+for (const e of rows) {{ const n = e.dataset.n; e.addEventListener("pointerenter", () => on(n)); e.addEventListener("focus", () => on(n)); e.addEventListener("pointerleave", () => on(null)); e.addEventListener("click", () => open(n)); }}
+new ResizeObserver(fit).observe(pic); fit();
 const m = r.querySelector(".fd-more"); if (m) m.addEventListener("change", () => r.classList.toggle("more", m.checked));
 r.querySelector("select").addEventListener("change", (e) => call("aletheia.palette", [e.target.value])); }})();</script>"""
 
 
 CSS = """
-.fd { display:flex; gap:16px; height:calc(100vh - 226px); min-height:320px; } .fd-pic { flex:1 1 auto; min-width:0; } .fd-pic svg { width:100%; height:100%; display:block; }
+.fd { display:flex; gap:16px; height:calc(100vh - 226px); min-height:320px; } .fd-pic { flex:1 1 auto; min-width:0; position:relative; overflow:clip; } .fd-pic svg { width:100%; height:100%; display:block; }
 .fd-pic image { image-rendering:auto; } .fd-r { cursor:pointer; } .fd-r text { font-family:var(--wsm,monospace); font-weight:600; paint-order:stroke; stroke:#000; stroke-width:.14em; }
 .fd-r.on circle:nth-child(2), .fd-r.sel circle:nth-child(2) { stroke:#fff; } .fd-r.weak, .fd-i.weak { display:none; } .fd.more .fd-r.weak { display:inline; } .aletheia.ws .fd.more .fd-i.weak { display:flex !important; }
+/* the zoom lens: a round piece of liquid glass with the flowing metal rim of the verdict */
+.fd-z { position:absolute; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; opacity:0; transition:opacity .16s ease-out; } .fd-z.show { opacity:1; } .fd-z.row { flex-direction:row; gap:18px; } .fd-z.float { pointer-events:none; }
+.fd-g { position:relative; isolation:isolate; flex:none; border-radius:50%; --a:244,120,178; --b:176,150,246; --c:250,160,84; } .fd-g .ws-metal { z-index:-1; border-radius:50%; clip-path:circle(50%); }
+.fd-g::before { content:""; position:absolute; inset:0; z-index:-1; border-radius:50%; background:conic-gradient(from 20deg,#f5f7fa,#7c8490,#e4e8ee,#6f7783,#f5f7fa,#8a929e,#f5f7fa); } .fd-g.has-metal::before { display:none; }
+.fd-lens { position:absolute; inset:3px; border-radius:50%; overflow:hidden; background:#0A0B0D; } .fd-lens img { width:100%; height:100%; display:block; border-radius:50%; }
+.fd-lens u { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); box-sizing:border-box; border:1px solid; border-radius:50%; opacity:.55; }
+.fd-lens::after { content:""; position:absolute; inset:0; border-radius:50%; pointer-events:none; background:radial-gradient(ellipse 62% 30% at 50% 5%,rgba(255,255,255,.30),rgba(255,255,255,.05) 60%,transparent 72%),radial-gradient(ellipse 46% 14% at 52% 98%,rgba(255,255,255,.16),transparent 75%),radial-gradient(circle,transparent 64%,rgba(0,0,0,.34) 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),inset 0 2px 5px rgba(255,255,255,.28),inset 0 -8px 20px rgba(0,0,0,.45); }
+.fd-g::after { content:""; position:absolute; inset:0; border-radius:50%; padding:3px; pointer-events:none; mix-blend-mode:hard-light; -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  background:linear-gradient(100deg,rgba(var(--a),.9),rgba(var(--b),.75) 18%,transparent 42% 56%,rgba(var(--c),.9) 76%,rgba(var(--a),.8)) 0 0/150% 100%; animation:nvDrift 11s ease-in-out infinite alternate; }
+.fd-c { text-align:center; font:500 13px/1.45 "Aletheia Mono",var(--wsm,monospace); color:#E9ECEF; white-space:nowrap; user-select:text; } .fd-z.row .fd-c { text-align:left; } .fd-c b, .fd-c span { display:block; } .fd-c b { font:500 12px/1.5 "Aletheia Sans","Segoe UI",sans-serif; color:#A7ACB2; }
+.fd-z.float .fd-c { padding:5px 12px 6px; border-radius:14px; background:rgba(12,14,16,.82); } .fd-z.float { gap:6px; }
+.aletheia.ws.night .fd-lens img { filter:grayscale(1) sepia(1) saturate(6) hue-rotate(-50deg) brightness(.55); } .aletheia.ws.night .fd-g::after { display:none; } .aletheia.ws.night .fd-g::before { background:#6E2622; } .aletheia.ws.night .fd-lens u { border-color:#D9534D !important; } .aletheia.ws.night .fd-lens::after { background:none; box-shadow:none; }
+@media (prefers-reduced-motion:reduce) { .fd-g::after { animation:none; } }
 .fd-side { flex:0 0 330px; display:flex; flex-direction:column; min-height:0; font-size:13px; line-height:1.5; color:var(--ink,#E6E2D8); } .fd-side h4 { line-height:1.3 !important; font-size:15px; font-weight:600; margin:0 0 4px; } .fd-side p { margin:0 0 8px; color:#A3A8AE; font-size:12px; }
 .fd-t { display:flex; gap:12px; align-items:center; margin-bottom:8px; font-size:12px; } .aletheia.ws .fd .fd-t select { background:#15171A; color:inherit; border:1px solid #33383E; border-radius:8px; padding:3px 8px; font-family:inherit !important; font-size:12px !important; } .fd-t label { display:flex; gap:6px; align-items:center; }
 .fd-l { flex:1 1 auto; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:6px; padding-right:4px; } .fd-f { margin:8px 0 0 !important; }

@@ -337,7 +337,7 @@ function render({ model }) {
     const r = root(), want = !noMetal && r && !plain() && !r.classList.contains("night");
     for (const [b, m] of metal) if (!want || !b.isConnected || !b.contains(m.host)) { try { m.stop(); } catch (e) {} b.classList.remove("has-metal"); metal.delete(b); }
     if (!want) return;
-    for (const [s, circle] of [[".ws-tools button.ic-solve", 0], [".ws-tools button.ic-run", 0], [".ws-tools button.ws-night-btn", 1], [".ws-insp .nv", 0]]) { const b = r.querySelector(s); if (!b || metal.has(b) || !b.offsetWidth) continue;
+    for (const [s, circle] of [[".ws-tools button.ic-solve", 0], [".ws-tools button.ic-run", 0], [".ws-tools button.ws-night-btn", 1], [".ws-insp .nv", 0], [".pv-finds .fd-g", 1]]) { const b = r.querySelector(s); if (!b || metal.has(b) || !b.offsetWidth) continue;
       try { const m = AletheiaRing.metal(b, !!circle); if (!m) { noMetal = true; return; } metal.set(b, m); b.classList.add("has-metal"); } catch (e) { noMetal = true; b.querySelectorAll(".ws-metal").forEach((x) => x.remove()); return; } }
   }
   let nextShine = 0, shineAt = 0;                 // Session 49: the slow shine visits one button at a time
