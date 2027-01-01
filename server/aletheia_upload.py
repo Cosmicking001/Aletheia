@@ -1310,6 +1310,7 @@ def known_in_field(sol, own=None, extra=None, querier=None):
     x, y = sol["to_pixel"](ra[near], dec[near])
     for it, xi, yi in zip([i for i, n in zip(items, near) if n], x, y):
         if np.isfinite(xi) and np.isfinite(yi) and -0.5 <= xi < W_ - 0.5 and -0.5 <= yi < H - 0.5:
+            it["name"] = str(it["name"]).removeprefix("NAME ")          # SIMBAD's own marker, not part of the name
             out.append(dict(name=it["name"], kind=it["kind"], x=round(float(xi), 2), y=round(float(H - 1 - yi), 2),
                             ra=float(it["ra"]), dec=float(it["dec"]), radius=it.get("radius"),      # Session 48: for Run all
                             plain=it.get("plain") or it["name"], category=it.get("category")))

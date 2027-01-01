@@ -483,6 +483,20 @@ html:has(.aletheia.ws), body:has(.aletheia.ws) { overflow:hidden !important; hei
 .aletheia.ws .ws-v-inspect > .widget-hbox:nth-child(3) button { height:20px !important; font-size:11px !important; padding:0 2px !important; width:76px !important; }
 /* the star window and other overlays stay on top */
 .aletheia.ws .al-sc-modal { z-index:200; }
+/* Session 49: real Windows scroll bars take room, so nothing may depend on them; the page itself never scrolls */
+html:has(.aletheia.ws), .aletheia.ws { color-scheme:dark; } .aletheia.ws * { scrollbar-width:thin; scrollbar-color:#4A4F56 transparent; }
+.lm-BoxPanel-child:has(.aletheia.ws), .jp-Notebook:has(.aletheia.ws), #rendered_cells:has(.aletheia.ws), .jp-Cell:has(.aletheia.ws), .lm-Widget:has(> .aletheia.ws) { overflow:hidden !important; }
+.aletheia.ws .ws-cw-head { overflow:hidden; } .aletheia.ws .ws-body.img [id^="V"] label { white-space:nowrap; font-size:11.5px; } .aletheia.ws .ws-body.img [id^="V"] > div:first-child > div:first-child { display:flex; flex-wrap:nowrap; align-items:center; gap:10px; }
+.aletheia.ws .ws-body.img [id^="V"] label input { margin:0 3px 0 0; vertical-align:-2px; }
+.aletheia.ws .ws-win .ws-body canvas[id^="M"] { max-height:calc(100vh - 334px); } .aletheia.ws .ws-body.img { overflow-x:hidden; }
+.cw-note { box-sizing:border-box; width:0; min-width:100%; font-size:12px; line-height:1.4; color:var(--ink2); padding:8px 16px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* the circle window: the same buttons as your picture, one process at a time */
+.aletheia.ws .ws-cw .ws-secs { display:flex !important; } .aletheia.ws .ws-cw.min .ws-secs { display:none !important; }
+.aletheia.ws .ws-cw-left { overflow-x:hidden; } .aletheia.ws .ws-cw-left canvas[id^="M"] { max-height:calc(100vh - 356px); width:auto; max-width:100%; border-radius:8px !important; }
+.aletheia.ws .ws-cw-left [id^="V"] { flex-wrap:nowrap !important; } .aletheia.ws .ws-cw-left [id^="V"] > div:first-child { flex:1 1 auto; min-width:0; } .aletheia.ws .ws-cw-left [id^="V"] > div:last-child:not(:first-child) { width:150px !important; flex:0 0 150px; } .aletheia.ws .ws-cw-left canvas[id^="L"] { width:150px; height:150px; }
+.ws-cw:not([data-csec]) .ws-cw-left > [class*="pv-"]:not(.pv-picture), .ws-cw[data-csec="run"] .ws-cw-left > [class*="pv-"]:not(.pv-run), .ws-cw[data-csec="measure"] .ws-cw-left > [class*="pv-"]:not(.pv-measure), .ws-cw[data-csec="blink"] .ws-cw-left > [class*="pv-"]:not(.pv-blink), .ws-cw[data-csec="stars"] .ws-cw-left > [class*="pv-"]:not(.pv-stars), .ws-cw[data-csec="picture"] .ws-cw-left > [class*="pv-"]:not(.pv-picture) { display:none !important; }
+.aletheia.ws.ws .ws-cw[data-csec="picture"] .ws-secs button.cw-sec-picture, .aletheia.ws.ws .ws-cw[data-csec="run"] .ws-secs button.cw-sec-run, .aletheia.ws.ws .ws-cw[data-csec="measure"] .ws-secs button.cw-sec-measure, .aletheia.ws.ws .ws-cw[data-csec="blink"] .ws-secs button.cw-sec-blink, .aletheia.ws.ws .ws-cw[data-csec="stars"] .ws-secs button.cw-sec-stars, .aletheia.ws.ws .ws-cw:not([data-csec]) .ws-secs button.cw-sec-picture { background:linear-gradient(180deg,#F4F6F8,#C9CED5) !important; color:#15171A !important; }
+.aletheia.ws.ws.ws.night .ws-cw .ws-secs button { background:#1F0909 !important; color:#D9534D !important; }
 /* night, last word (Session 48): no white or orange text or icon anywhere */
 .aletheia.ws.ws.ws.night .ws-pt button, .aletheia.ws.ws.ws.night .ws-win button:not(.ws-primary):not([class*="ws-sec-"]), .aletheia.ws.ws.ws.night h3, .aletheia.ws.ws.ws.night h4, .aletheia.ws.ws.ws.night summary,
 .aletheia.ws.ws.ws.night .al-card *, .aletheia.ws.ws.ws.night .ws-status *, .aletheia.ws.ws.ws.night .ws-explorer *, .aletheia.ws.ws.ws.night .ws-rail *, .aletheia.ws.ws.ws.night [class*="ws-wt"] button { color:#D9534D !important; }
@@ -591,8 +605,10 @@ def _chrome_class():
             window.__aletheiaSwitch = true;
             document.addEventListener("click", (e) => {
               const tile = e.target.closest ? e.target.closest(".rt[data-go]") : null, go = tile && tile.dataset.go;      // a tile of the run card
-              if (go) { const b = document.querySelector(go === "field" ? ".ws-to-grid" : go === "star" ? ".ws-acts .ic-star, .ws-acts .ic-cspn" : ".ws-sec-" + go); if (b) b.click(); return; }
+              if (go) { const cw = tile.closest(".ws-cw"), in_ = cw && cw.querySelector(".cw-sec-" + go + ".has"); if (in_) { cw.dataset.csec = go; return; }
+                const b = document.querySelector(go === "field" ? ".ws-to-grid" : go === "star" ? ".ws-acts .ic-star, .ws-acts .ic-cspn" : ".ws-sec-" + go); if (b) b.click(); return; }
               const t = e.target.closest ? e.target.closest("button") : null; if (!t) return;
+              for (const k of ["picture", "run", "measure", "blink", "stars"]) if (t.classList.contains("cw-sec-" + k)) { t.closest(".ws-cw").dataset.csec = k; return; }
               if (t.classList.contains("ws-night-btn")) { toggleNight(); return; }
               for (const v of ["live", "grid", "inspect"]) if (t.classList.contains("ws-to-" + v)) { const r = root(); if (r) r.dataset.view = v; }
               if (t.classList.contains("ws-go-image")) setWin("image");

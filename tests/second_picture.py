@@ -86,7 +86,7 @@ async def main(a, b):
         while await busy() and time.time() - t < 300:
             await pg.wait_for_timeout(500)
         card = await txt(".ws-win")
-        check(f"Run everything on {Path(A).stem}" in " ".join(card.split()) and ("Done" in card or "All done" in card), "its run ends under its own name")
+        check(Path(A).stem in card and ("Done" in card or "All done" in card), "its run ends under its own name")
         await btn("Run all").click()
         await pg.wait_for_timeout(4000)
         t = time.time()

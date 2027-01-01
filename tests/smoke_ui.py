@@ -51,7 +51,7 @@ async def main():
     log = DATA / "results" / "problems.log"
     log_size = log.stat().st_size if log.exists() else 0
     async with async_playwright() as p:
-        b = await p.chromium.launch(args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader'])
+        b = await p.chromium.launch(ignore_default_args=['--hide-scrollbars'], args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader'])
         pg = await (await b.new_context(viewport={"width": 1396, "height": 702})).new_page()
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e) + " @ " + str(getattr(e, "stack", ""))[:300]))
@@ -120,7 +120,7 @@ async def main():
             await pg.wait_for_timeout(1500)
             await wait_idle(pg, 300)
             card = await pg.locator(".ws-win").first.inner_text()
-            check("Run everything on" in card and "nothing found" not in card,
+            check("Plate solve" in card and "Report and pack" in card and "nothing found" not in card,
                   "Run all with nothing clicked picks a target and runs")
             # Session 48: one process at a time; each has its own button and fits the window
             for k in ("run", "measure", "blink", "stars", "picture"):
@@ -189,7 +189,7 @@ async def main():
             await pg.wait_for_timeout(3000)
             w = await wait_idle(pg, 300)
             txt = await pg.locator("body").inner_text()
-            check("Run everything on" in txt and w is not None, f"Run all card shown ({time.time() - t:.0f} s)")
+            check("Report and pack" in txt and w is not None, f"Run all card shown ({time.time() - t:.0f} s)")
             # the circle becomes its own picture
             await pg.locator(".ws-sec-picture").first.click()
             await pg.wait_for_timeout(300)
@@ -209,13 +209,20 @@ async def main():
                 check(sel == pic, f"the original stays selected underneath ({sel})")
                 n_open = await pg.locator(".ws-cw.open").count()
                 card = await pg.locator(".ws-cw.open").inner_text() if n_open else ""
-                check(n_open == 1 and "Run everything on" in card and "Circle" in card,
+                check(n_open == 1 and "Circle" in card,
                       f"Analyse circle opens its own window with its run ({time.time() - t:.0f} s)")
                 if n_open:
                     insp = await pg.locator(".ws-insp").inner_text()
                     check("Showing: Circle" in insp, "the circle's verdict is in the Verdict and evidence panel")
                     first = await pg.locator(".ws-cw.open .ws-cw-left > *").first.inner_html()
                     check("canvas" in first, "the circle picture is first in its window, where your picture was")
+                    for k in ("run", "blink", "picture"):
+                        b_ = pg.locator(f".ws-cw.open .cw-sec-{k}").first
+                        if "has" in (await b_.get_attribute("class")).split():
+                            await b_.click()
+                            await pg.wait_for_timeout(250)
+                            over = await pg.evaluate("(() => { const e = document.querySelector('.ws-cw.open .ws-cw-left'); return e.scrollHeight - e.clientHeight; })()")
+                            check(over <= 8, f"circle window: {k} fits ({over} px over)")
                     await pg.locator(".ws-cw.open .ws-cw-min").click()
                     await pg.wait_for_timeout(400)
                     insp = await pg.locator(".ws-insp").inner_text()
@@ -255,9 +262,19 @@ async def main():
             await pg.get_by_role("button", name="Run all", exact=True).first.click()
             await pg.wait_for_timeout(1500)
             await wait_idle(pg, 200)
-            says = await pg.locator(".ws-insp .al-card.nv").first.inner_text()
+            says = await pg.locator(".ws-insp .nvw").first.inner_text()
             check("StDr 1" in says and await pg.locator(".ws-insp .nv-known").count() == 1, f"StDr 1 is recognised as known ({' '.join(says.split())})")
             check("has" in (await pg.locator(".ws-sec-measure").first.get_attribute("class")).split(), "and measured without a click")
+        # Session 49: a picture of a known supernova remnant must say so, and must not draft emails
+        F = "mQbsTkFld_y4_2560x0_n1wMX-gx.jpg"
+        if await pg.locator(".ws-explorer select option", has_text=F).count():
+            await pg.locator(".ws-explorer select").first.select_option(F)
+            await pg.wait_for_timeout(600)
+            await pg.get_by_role("button", name="Run all", exact=True).first.click()
+            await pg.wait_for_timeout(1500)
+            await wait_idle(pg, 200)
+            says = " ".join((await pg.locator(".ws-insp .nvw").first.inner_text()).split())
+            check("Known supernova remnant" in says, f"the known remnant is recognised ({says})")
         check(not errs, "no browser errors" + (f": {errs[:3]}" if errs else ""))
         await pg.screenshot(path="/tmp/smoke_last.png")
         await b.close()

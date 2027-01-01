@@ -52,15 +52,27 @@ def _fmt_size(d):
     return f"{d:.2f} arcmin ({d * 60:.0f} arcsec)" if d < 1 else f"{d:.2f} arcmin"
 
 
+def blockers(result):
+    """Session 49: the reasons this object must not be reported yet ([] when it may be)."""
+    import aletheia_crossmatch as xm
+    k = result["known"]
+    if k["verdict"] != "NO MATCH":
+        return [k["verdict"]]
+    if k.get("is_object"):
+        return [f"this is {k['is_object']['name']}, a known {k['is_object']['kind']}"]
+    return [b for _a, b in xm.concerns(k, k.get("size_arcmin"))]
+
+
 def checklist(result, settings, circle, surveys_ok, has_user_image, measure=None):
     """[(done True/False/None, text)]: None means 'advice', not a requirement."""
     k = result["known"]
-    unknown = k["verdict"] == "NO MATCH"
+    why = blockers(result)
+    unknown = k["verdict"] == "NO MATCH" and not why
     d, _ = _size(result, circle, measure)
     stars = (result.get("cspn") or {}).get("stars") or []
     return [
         (unknown, "Known object check: nothing catalogued at this position" if unknown else
-         f"Known object check: {k['verdict']}. Read the dossier before sending anything"),
+         "Not ready to report: " + "; ".join(why or [k["verdict"]]) + ". No emails were drafted"),
         (bool(surveys_ok), f"Survey images: {len(surveys_ok)} saved" if surveys_ok else "Survey images: none saved"),
         (d is not None, "Size measured (" + _fmt_size(d) + ")" if d is not None else
          "Size: not measured. Click the nebula on your image and press Measure the nebula (or type the size), "
@@ -247,8 +259,10 @@ def write_pack(folder, result, card_lines, star_lines, summary, settings, circle
         cw = csv.DictWriter(fh, fieldnames=list(row))
         cw.writeheader()
         cw.writerow(row)
-    w("email_pascal.txt", email_pascal(result, settings, circle, card_best, measure, visibility))
-    w("email_hash.txt", email_hash(result, settings, circle, measure))
+    why = blockers(result)
+    if not why:                       # Session 49: emails are only drafted for an object that passed every check
+        w("email_pascal.txt", email_pascal(result, settings, circle, card_best, measure, visibility))
+        w("email_hash.txt", email_hash(result, settings, circle, measure))
     mark = {True: "[done]   ", False: "[to do]  ", None: "[note]   "}
     w("00_READ_ME_FIRST.txt",
       [f"Submission pack for the candidate at {result['desc']['pn_g']}", "",
@@ -256,9 +270,10 @@ def write_pack(folder, result, card_lines, star_lines, summary, settings, circle
       ["", "In this pack:",
        "  dossier.txt        all the facts about the candidate in one place",
        "  candidate.csv      one row for a catalogue entry",
-       "  email_pascal.txt   draft email for planetarynebulae.net",
-       "  email_hash.txt     draft email for the HASH team",
+       *(["  email_pascal.txt   draft email for planetarynebulae.net",
+          "  email_hash.txt     draft email for the HASH team"] if not why else
+         ["  (no draft emails: " + "; ".join(why) + ")"]),
        f"  {report_name or 'report PDF'}" + " " * max(1, 19 - len(report_name or 'report PDF')) + "the candidate report",
        "  survey_images/     survey cutouts with markers (PNG) and data files (FITS)",
-       "", "Nothing has been sent. Read the drafts, change what you like, attach the report and send them yourself."])
+       "", "Nothing has been sent." + ("" if why else " Read the drafts, change what you like, attach the report and send them yourself.")])
     return checks

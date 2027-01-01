@@ -124,8 +124,8 @@ def analyse(position_text, size_arcmin=None, own=None, zone_override=None):
         zone = float(zone_override)
         search = min(xm.MAX_SEARCH_ARCMIN, max(xm.MIN_SEARCH_ARCMIN, 1.5 * zone))
     from concurrent.futures import wait
-    pool = ThreadPoolExecutor(max_workers=4)
-    jobs = dict(compact=pool.submit(cp.compact_evidence, coord, size_arcmin),
+    pool = ThreadPoolExecutor(max_workers=5)
+    jobs = dict(around=pool.submit(xm.around, coord), compact=pool.submit(cp.compact_evidence, coord, size_arcmin),
                 known=pool.submit(xm.check_known, coord, size_arcmin, own, None, zone_override),
                 imposters=pool.submit(im.check_imposters, coord, size_arcmin, zone_override),
                 cspn=pool.submit(cs.find_central_stars, coord, size_arcmin))
@@ -167,6 +167,12 @@ def analyse(position_text, size_arcmin=None, own=None, zone_override=None):
             known = xm.check_known(coord, size_arcmin, own, None, zone_override)
         except Exception as exc:
             hl.log_problem("analyse: known (second try)", exc, note=f"position {position_text}")
+    def around_offline(why):   # Session 49
+        try:
+            return xm.around(coord, offline=True)
+        except Exception:
+            return None
+    known["around"], known["cloud"] = get("around", around_offline), xm.host_cloud(coord)
     imp = get("imposters", imposters_offline)
     cspn = get("cspn", lambda why: dict(stars=[], radius=cs.search_radius_arcsec(size_arcmin), error=why))
     compact = get("compact", lambda why: dict(applies=False, note=f"compact-object tests not done: {why}"))
@@ -289,6 +295,9 @@ def summary_lines(result):
     inside, nearby = xm.summarise(k)
     lines = xm.identify(k, result.get("official"))[1]
     lines += [f"Known object check: {k['verdict']}" + (f" ({inside})" if inside else "")]
+    if k["verdict"] == "NO MATCH":           # Session 49
+        o = k.get("is_object")
+        lines += [f"This is {o['name']}, a known {o['kind']}"] if o else [f"Caution: {b}" for _a, b in xm.concerns(k, k.get("size_arcmin"))]
     if k.get("offline") or k.get("local"):   # Session 29: say plainly where the answer came from
         import aletheia_library as lib
         lines += ["Answered from the local sky library (copied " + lib.copied_on("known") + ")"
@@ -750,8 +759,9 @@ VERDICT_BADGE = {   # known-object verdict -> (plain words, colour)
 
 
 def known_level(k):
-    """Session 48: (level, words, line) of the known-object check. known = red, maybe = yellow, new = green, none = grey.
-    Green only when every catalogue answered (or the sky library did) and nothing known lies close by."""
+    """(level, words, line) of the known-object check. known = red, maybe = yellow, new = green, none = grey.
+    Session 49: green has to be earned. Any concern (nothing visible in your picture, a known remnant or H II region close
+    by, the Magellanic Clouds, a service that did not answer) makes it yellow or grey."""
     v = str(k.get("verdict", ""))
     best = xm.identify(k)[0]
     off = " (from the lists on this computer)" if k.get("offline") else ""
@@ -761,6 +771,9 @@ def known_level(k):
         return "known", "Known nebula", (best or "Already catalogued") + off
     if v in ("KNOWN CANDIDATE", "PREVIOUSLY REJECTED"):
         return "maybe", "Listed candidate" if v == "KNOWN CANDIDATE" else "Listed, not a PN", (best or "Already listed") + off
+    same = k.get("is_object")                          # Session 49: the catalogued remnant or H II region itself
+    if same:
+        return "known", "Known " + {"supernova remnant": "remnant"}.get(same["kind"], "nebula"), f"{same['name']}, {same['kind']}" + off
     if v == "INSIDE EXTERNAL GALAXY":
         return "maybe", "Inside a galaxy", "The position lies in another galaxy" + off
     near = xm.nearest_known(k)
@@ -768,7 +781,10 @@ def known_level(k):
         return "maybe", f"Near {near['name']}", near["text"] + off
     if v != "NO MATCH":
         return "none", v.title(), ""
-    return "new", "Not catalogued", "In none of the catalogues checked: a possible new candidate" + off
+    why = xm.concerns(k, k.get("size_arcmin"))
+    if why:
+        return "none" if k.get("seen") == "not seen" else "maybe", why[0][0], why[0][1]
+    return "new", "Not catalogued", "In none of the catalogues checked: a possible new candidate"
 
 
 def _esc(t):
@@ -967,11 +983,12 @@ def result_cards_html(r, fov, auto, note, card_html, cspn_part):
     near = None if title else xm.nearest_known(k)
     if near and level == "maybe":                      # Session 19b: outside, but close to a known nebula
         ident = [f"Nearest known object: {near['text']}"] + ([xm.quote_entry(near["entry"])] if near["entry"] else []) + ident
-    head = {"known": title, "maybe": title or word, "new": d["pn_g"], "none": d["pn_g"]}[level] or word
-    sub = {"known": "Already known", "maybe": "Listed or close to a known object", "new": "Not in any catalogue checked",
-           "none": "Not checked yet"}[level]
-    say = {"known": "", "maybe": line if near else "", "new": "A possible new candidate. Look at the evidence below before you report it.",
-           "none": line}[level]
+    same, why = k.get("is_object") if not title else None, xm.concerns(k, k.get("size_arcmin")) if level in ("maybe", "none") and not title else []
+    head = (title or (same or {}).get("name") or word) if level == "known" else title or word if level == "maybe" and (title or near) else d["pn_g"]
+    sub = (f"Known {same['kind']}" if same else {"known": "Already known", "maybe": why[0][0] if why and not near else word if near else "Already listed",
+           "new": "Not in any catalogue", "none": why[0][0] if why else "Not checked yet"}[level])
+    say = line if level == "none" or (level == "maybe" and (near or why)) else ("Possible new candidate. Check the evidence below." if level == "new" else "")
+    ident = [x for x in ident if not (say and x == f"Caution: {say}")]
 
     def pairs(items):
         rows = []
@@ -980,9 +997,10 @@ def result_cards_html(r, fov, auto, note, card_html, cspn_part):
             rows.append(f"<div class='vr'><span>{_esc(a)}</span><b>{_esc(b)}</b></div>" if sep and len(a) < 34 else
                         f"<div class='vr one'><b>{_esc(x)}</b></div>")
         return "".join(rows)
+    ident = [str(x).replace("Known object check: NO MATCH", "Planetary nebula lists: no match", 1) for x in ident]
     short, more = ident[:3], ident[3:]
     cards = [
-        f"<div class='al-card nv nv-{level}'><span class='nv-k'><i></i>{sub}</span><div class='al-title'>{_esc(head)}</div>"
+        f"<div class='al-card nvw'><div class='nv nv-{level}'><i></i><div><span class='nv-k'>{_esc(sub)}</span><b>{_esc(head)}</b></div></div>"
         + (f"<div class='nv-s'>{_esc(say)}</div>" if say else "") + "</div>",
         "<div class='al-card gc'><h4>Catalogues</h4>" + pairs(short)
         + (f"<details><summary>Show all details</summary>{pairs(more)}</details>" if more else "") + "</div>",
@@ -1633,6 +1651,7 @@ class AletheiaApp:
                 pool.shutdown(wait=False)
             self._set_progress(92, "evidence scorecard")
             self.diffs = pn.difference_images(self.panel)
+            self._context(size)
             try:
                 self.card = sc.build_scorecard(self.result, self.panel, self.diffs, self.fov)
                 card_html = sc.scorecard_html(self.card)
@@ -2983,6 +3002,14 @@ class AletheiaApp:
         sol = self.mine_sol
         pns = [o for o in self.mine_known or [] if o.get("kind") in ("PN", "possible PN", "planetarynebulae.net")
                and o.get("ra") is not None]
+        if not pns and sol is not None and max(sol["width_arcmin"], sol["height_arcmin"]) <= 90:
+            # Session 49: a picture of a known supernova remnant is run on that remnant (the one nearest the middle)
+            H, W = sol["disp"].shape
+            snr = [o for o in self.mine_known or [] if o.get("kind") in ("SNR", "possible SNR") and o.get("ra") is not None]
+            if snr:
+                b = min(snr, key=lambda o: (o["x"] - W / 2) ** 2 + (o["y"] - H / 2) ** 2)
+                other = (" Another glow was found too: click it on your picture and press Run all to check it." if glow else "")
+                return b["ra"], b["dec"], None, f"{xm.clean_name(b['plain'])}, a catalogued supernova remnant in your picture.{other}"
         if not pns or sol is None:
             return glow
         import astropy.units as u
@@ -3078,6 +3105,7 @@ class AletheiaApp:
                 return
             best = (self.card or {}).get("best")
             level, word, line = known_level(r["known"])
+            best = best if level in ("new", "maybe") else None
             step("Known or new", level != "none", f"{r['desc']['pn_g']}. {line}" + (f". Evidence leans towards {best}" if best else ""),
                  word)
             # Session 44: the central star and white dwarf search, named in its own line
@@ -3138,7 +3166,7 @@ class AletheiaApp:
             self._full_summary_file(steps, time.time() - t0)
 
     def _full_card(self, steps, secs, running):
-        """Session 48: the run as eight glass tiles, all there from the start; each opens its own view."""
+        """Session 49: the run as one line of eight beads, all there from the start; each opens its own view."""
         done = {st[0]: st for st in steps}
         cur = next((n for n, _ in self.RUN_STEPS if n not in done), None) if running else None
         tiles = []
@@ -3151,7 +3179,7 @@ class AletheiaApp:
                 neon = " nv-" + known_level(self.result["known"])[0]
             big = big or ("working" if state == "on" else "waiting" if running else "not run")
             tiles.append(f"<div class='rt {state}{neon}' data-go='{go if ok is not None else ''}' title='{html_escape(note)}'>"
-                         f"<div class='rt-h'><i></i>{name}</div><div class='rt-b'>{html_escape(big)}</div>"
+                         f"<i></i><div class='rt-h'>{name}</div><div class='rt-b'>{html_escape(big)}</div>"
                          f"<div class='rt-n'>{html_escape(note)}</div></div>")
         n_ok, look = sum(1 for st in steps if st[1]), [st for st in steps if not st[1]]
         head = (f"Working on step {min(len(steps) + 1, 8)} of 8" if running else "Stopped" if self._stop_req else
@@ -3159,11 +3187,9 @@ class AletheiaApp:
         self.mine_all_out.clear_output(wait=True)
         with self.mine_all_out:
             from IPython.display import HTML, display
-            display(HTML(f"<div class='runcard'><div class='rc-h'><div><span class='rc-k'>Run everything on</span>"
-                         f"<b>{html_escape(Path(self._run_file).stem)}</b></div><div class='rc-s {'on' if running else 'end'}'>"
-                         f"{head}<span>{secs:.0f} s</span></div></div>"
-                         f"<div class='rc-p'><u style='width:{100 * len(steps) / 8:.0f}%'></u></div>"
-                         f"<div class='rc-g'>{''.join(tiles)}</div>"
+            display(HTML(f"<div class='runcard'><div class='rc-h'><b>{html_escape(Path(self._run_file).stem)}</b>"
+                         f"<div class='rc-s {'on' if running else 'end'}'>{head}<span>{secs:.0f} s</span></div></div>"
+                         f"<div class='rc-g'><u style='height:calc({max(0, len(steps) - (0 if running else 1)) / 7 * 100:.1f}% - {max(0, len(steps) - (0 if running else 1)) / 7 * 42:.0f}px)'></u>{''.join(tiles)}</div>"
                          "<div class='rc-f'>Nothing has been sent. Every result is a candidate assessment.</div></div>"))
 
     def _full_summary_file(self, steps, secs):
@@ -3393,10 +3419,20 @@ class AletheiaApp:
             return
         outs = []
         card, viewer, cmp_, meas, neb = got["outs"]
-        for data in (viewer, card, cmp_, meas, neb):   # Session 44c: the picture first, where your picture was
-            o = W.Output()
+        secs = []
+        for key, words, data in (("picture", "Picture", viewer), ("run", "Run all", card), ("measure", "Measure", meas),
+                                 ("blink", "Blink", cmp_), ("stars", "Stars and emission", neb)):
+            o = W.Output()                    # Session 49: one process at a time here too, with the same buttons
             o.outputs = data
+            o.add_class(f"pv-{key}")
             outs.append(o)
+            b = W.Button(description=words)
+            b.add_class(f"cw-sec-{key}")
+            if data:
+                b.add_class("has")
+            secs.append(b)
+        strip = W.HBox(secs)
+        strip.add_class("ws-secs")
         title = W.HTML(f"<div class='ws-cw-title'>{got['title']}</div>")
         mini = W.Button(description="\u2013", tooltip="Minimise (the original picture is underneath)")
         mini.add_class("ws-cw-min")
@@ -3409,9 +3445,8 @@ class AletheiaApp:
         body = W.VBox(outs)
         body.add_class("ws-cw-body")
         body.add_class("ws-cw-left")
-        circle_summary = ("<div class='al-muted' style='padding:4px 0 8px'>Showing: <b>" + got["title"].split("&nbsp;")[0]
-                          + "</b> (minimise it for your picture's own details)</div>" + got["summary"])
-        win = W.VBox([head, body])
+        circle_summary = f"<div class='cw-note'>Showing: {got['title'].split('&nbsp;')[0]}</div>" + got["summary"]
+        win = W.VBox([head, strip, body])
         win.add_class("ws-cw")
         win._cw_min, win._cw_summary = mini, circle_summary
 
@@ -3534,6 +3569,37 @@ class AletheiaApp:
         self.status.value = f"&nbsp;Position set from your image ({d['pn_g']}): give a size if you know it, then " \
                             "press Analyse field"
 
+    def _context(self, size):
+        """Session 49: facts about the place that the verdict needs: is the object the catalogued remnant itself, and is
+        anything there in your own picture."""
+        k = self.result["known"]
+        k["size_arcmin"] = size
+        for o in k.get("around") or []:
+            if o["sep_arcmin"] <= (max(1.0, 0.4 * size) if size else 0.5):
+                k["is_object"] = o
+                break
+        try:
+            inside = self.mine_sol is not None and self.mine.layout.display != "none"
+            if inside:
+                k["seen"] = next((v for lab, _c, v in self._target_rows() if lab == "Your image"), None)
+        except ValueError:        # the position is outside your picture: nothing to say
+            pass
+        except Exception as exc:
+            hl.log_problem("verdict: your own picture", exc)
+
+    def _stands_out(self, ra, dec, rad):
+        """Session 49: does this glow really stand out from the sky in your own picture? (None when it cannot be told)"""
+        import astropy.units as u
+        from astropy.coordinates import SkyCoord
+        import aletheia_compare as cm
+        try:
+            fov = pn.field_of_view(2 * rad)
+            grey, _, cov = cm.resample(self.mine_sol, pn.grid_wcs(SkyCoord(ra * u.deg, dec * u.deg), fov, 400), 400)
+            return cm.visibility({}, grey, fov, 2 * rad)[0][2] in ("clearly visible", "faint")
+        except Exception as exc:
+            hl.log_problem("run everything: does the glow stand out", exc)
+            return None
+
     def _smudge_target(self):
         """Session 44d: nothing clicked or drawn: the most nebula-like isolated glow the smudge finder sees in the
         picture (ra, dec, radius_arcmin, how), or None."""
@@ -3544,7 +3610,11 @@ class AletheiaApp:
             cands = [c for c in cands if c.get("score", 0) >= 0.35]
             if not cands:
                 return None
-            c = max(cands, key=lambda c: c["score"])
+            cands.sort(key=lambda c: -c["score"])
+            c = next((c for c in cands[:8] if self._stands_out(c["ra"], c["dec"], max(0.3, 1.3 * c["radius_arcsec"] / 60.0))
+                      is not False), None)           # Session 49: a "glow" that is only sky noise is never the object
+            if c is None:
+                return None
             return (c["ra"], c["dec"], max(0.3, 1.3 * c["radius_arcsec"] / 60.0),
                     f"the most nebula-like glow found (score {c['score']:.2f}; click elsewhere to choose another)")
         except Exception as exc:

@@ -534,6 +534,62 @@ def nearest_known(known):
                      f"listed in {f['source']}")
 
 
+# Session 49: the two galaxies next door. Everything there is 50-62 kpc away, so a PN is almost a point
+CLOUDS = (("Large Magellanic Cloud", 80.894, -69.756, 5.4, 49.6), ("Small Magellanic Cloud", 13.187, -72.829, 2.6, 62.4))
+OTHER_TYPES = {"SNR": "supernova remnant", "SNR?": "possible supernova remnant", "HII": "H II region", "RNe": "reflection nebula",
+               "bub": "bubble"}
+AROUND_ARCMIN = 15.0
+
+
+def host_cloud(coord):
+    """(name, distance in kpc) when the position lies in the Large or Small Magellanic Cloud, else None."""
+    from astropy.coordinates import SkyCoord
+    for name, ra, dec, r, kpc in CLOUDS:
+        if coord.separation(SkyCoord(ra, dec, unit="deg")).deg <= r:
+            return name, kpc
+    return None
+
+
+def clean_name(name):
+    return re.sub(r"^NAME\s+", "", " ".join(str(name).split()))
+
+
+def around(coord, offline=False):
+    """Session 49: supernova remnants, H II regions and other catalogued nebulae within 15' (nearest first). The known
+    check only looks for planetary nebulae; on 1 Jan 2027 a piece of sky beside SNR J0550-6823 was called new."""
+    from astropy.coordinates import SkyCoord
+    import aletheia_upload as up
+    rows = up.library_field(coord, AROUND_ARCMIN / 60.0) if offline else up._simbad_field(coord, AROUND_ARCMIN / 60.0)
+    out = [dict(name=clean_name(n), otype=t, kind=OTHER_TYPES[t], ra=ra, dec=dec,
+                sep_arcmin=float(coord.separation(SkyCoord(ra, dec, unit="deg")).arcmin)) for n, t, ra, dec in rows if t in OTHER_TYPES]
+    return sorted([o for o in out if o["sep_arcmin"] <= AROUND_ARCMIN], key=lambda o: o["sep_arcmin"])
+
+
+def concerns(known, size_arcmin=None):
+    """Session 49: why a position without a catalogue match still must not be called new: [(short, sentence)], most
+    important first. An empty list is the only way to a green verdict and to draft emails."""
+    out = []
+    if known.get("seen") == "not seen":
+        out.append(("Nothing visible here", "Your own picture shows nothing above the sky noise at this position"))
+    for o in known.get("around") or []:
+        if o["otype"].startswith("SNR"):
+            out.append((f"Near {o['name']}", f"{o['name']}, a known {o['kind']}, is {o['sep_arcmin']:.1f}' away: this may be part of it"))
+            break
+    hii = next((o for o in known.get("around") or [] if not o["otype"].startswith("SNR") and o["sep_arcmin"] <= max(3.0, size_arcmin or 0)), None)
+    if hii:
+        out.append((f"Near {hii['name']}", f"{hii['name']}, a known {hii['kind']}, is {hii['sep_arcmin']:.1f}' away: this may be part of it"))
+    if known.get("cloud"):
+        name, kpc = known["cloud"]
+        pc = size_arcmin / 60.0 * 3.14159265 / 180.0 * kpc * 1000.0 if size_arcmin else None
+        out.append(("In the " + name, f"This lies in the {name}" + (f". At its distance this would be {pc:.0f} pc across"
+                    + (", much larger than a planetary nebula" if pc > 3 else "") if pc else "")))
+    if known.get("offline"):
+        out.append(("Only local lists checked", "SIMBAD and VizieR did not answer, so only the copy on this computer was checked. Press Analyse again later"))
+    elif known.get("around") is None:
+        out.append(("Not fully checked", "The check for supernova remnants and H II regions did not finish. Press Analyse again"))
+    return out
+
+
 def summarise(result, limit=3):
     def fmt(items):
         return "; ".join(f"{i['source']}: {i['name']} ({i['sep_arcmin']:.2f}')" for i in items[:limit])
