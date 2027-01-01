@@ -1281,16 +1281,19 @@ def known_in_field(sol, own=None, extra=None, querier=None):
     """Catalogued nebulae inside your image (SIMBAD), plus your own catalogue and the planetarynebulae.net copy.
     Returns dicts with name, kind and screen position (x right, y down) for the viewer."""
     c, r = sol["centre"], min(sol["radius"], 5.0)
+    sol["known_from"] = "SIMBAD and the lists on this computer"     # Session 54: told in the discovery record
     if querier:
         rows = querier(c, r)
+        sol["known_from"] = "the sky library on this computer (SIMBAD was slow)"
     else:
         try:
             rows = _simbad_field(c, r)
         except Exception:
             try:
+                sol["known_from"] = "the sky library on this computer (SIMBAD did not answer)"
                 rows = library_field(c, r)   # Session 29: SIMBAD failed; the local sky library answers (or raises)
             except Exception:                # Session 48: your own lists are on this computer: they are always marked
-                rows, sol["known_partial"] = [], True
+                rows, sol["known_partial"], sol["known_from"] = [], True, "only the own lists on this computer (SIMBAD did not answer)"
     items = [dict(name=n, kind=FIELD_TYPES.get(t, t), ra=ra, dec=dec) for n, t, ra, dec in rows]
     for o in own or []:
         try:

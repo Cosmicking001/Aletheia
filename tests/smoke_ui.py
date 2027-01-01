@@ -129,7 +129,7 @@ async def main():
                 check(True, "Finds: " + str(await pg.evaluate("document.querySelector('.fd h4').textContent")))
             except Exception:
                 check(False, "Finds arrives")
-            for k in ("finds", "run", "measure", "blink", "stars", "picture"):
+            for k in ("finds", "record", "run", "measure", "blink", "stars", "picture"):
                 b_ = pg.locator(f".ws-sec-{k}").first
                 if "has" in (await b_.get_attribute("class")).split():
                     await b_.click()
@@ -143,6 +143,10 @@ async def main():
                 await pg.wait_for_timeout(400)
                 z = await pg.evaluate("(() => { const z = document.querySelector('.fd-z'); return [z.classList.contains('show'), z.innerText, z.querySelector('img').naturalWidth]; })()")
                 check(z[0] and "RA " in z[1] and "Dec " in z[1] and z[2] > 100, f"pointing at a find shows the lens ({' '.join(z[1].split())})")
+                await pg.locator(".ws-sec-record").first.click()      # Session 54: the discovery record
+                await pg.wait_for_timeout(500)
+                z = await pg.evaluate("(() => { const r = document.querySelector('.rd'), t = r.querySelector('.rd-t'); return [r.querySelector('h4').textContent, r.querySelectorAll('tbody tr').length, t.scrollWidth - t.clientWidth]; })()")
+                check(z[0] == "Record intact" and z[1] > 0 and z[2] <= 1, f"the discovery record is intact and fits ({z})")
                 await pg.locator(".ws-sec-picture").first.click()
                 await pg.wait_for_timeout(300)
             fit = await pg.evaluate("(() => { const g = document.querySelector('.ws-go'), n = document.querySelector('.ws-night-btn').getBoundingClientRect(); return [g.scrollWidth - g.clientWidth, n.right - innerWidth, document.documentElement.scrollHeight - innerHeight]; })()")

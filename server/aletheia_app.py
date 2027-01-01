@@ -1166,7 +1166,8 @@ class AletheiaApp:
                                      tooltip="Plate solve, measure, analyse, compare with surveys, stars and emission, "
                                              "candidate report and submission pack, then one summary")
         self.mine_all_out, self.last_pack = W.Output(), None
-        self.mine_find_out, self.mine_finds, self._find_proc, self._find_id, self._find_sol = W.Output(), None, None, 0, None      # Session 53
+        self.mine_find_out, self.mine_finds, self._find_proc, self._find_id, self._find_sol = W.Output(), None, None, 0, None
+        self.mine_rec_out, self._rec_run, self._rec_all = W.Output(), None, False      # Session 53
         self.web = False   # Session 22: True in the web edition (no Drive, no Colab; files offered as downloads)
         self.mine_status = W.HTML()
         self.mine_out = W.Output()
@@ -1395,7 +1396,8 @@ class AletheiaApp:
                           "aletheia.chunk": self._logged(self._mine_chunk, "your image: upload"),
                           "aletheia.circle": in_thread(self._logged(self._mine_circle, "your image: circle"), "circle"),
                           "aletheia.find": queued(self._logged(self._find_open, "your image: find"), "Analyse find"),
-                          "aletheia.palette": self._logged(self._find_start, "your image: palette")}
+                          "aletheia.palette": self._logged(self._find_start, "your image: palette"),
+                          "aletheia.record": in_thread(self._logged(self._record_call, "discovery record"), "record")}
         try:   # a click on your solved image sends its position back here (Colab; the web edition uses a bridge)
             from google.colab import output as _colab_output
             _colab_output.register_callback("aletheia.pick", self._logged(self._mine_picked, "your image: click"))
@@ -1671,6 +1673,7 @@ class AletheiaApp:
             self.table.value = cspn_table_html(r)
             self._set_progress(100, "done")
             self.status.value = f"&nbsp;Done in {time.time() - t0:.0f} s."
+            self._record_check()                       # Session 54
             self._live_ready = False
             self._rebuild()
             self._view("live")
@@ -2615,7 +2618,7 @@ class AletheiaApp:
     def _find_stop(self):
         """Ends a running search of an earlier picture and forgets its finds."""
         self._find_id += 1
-        p, self._find_proc, self.mine_finds = self._find_proc, None, None
+        p, self._find_proc, self.mine_finds, self._rec_run = self._find_proc, None, None, None
         if getattr(self, "_ws_find_btn", None) is not None:
             self._ws_find_btn.description = "Finds"
         if p is not None and p.poll() is None:
@@ -2633,7 +2636,7 @@ class AletheiaApp:
         self._find_stop()
         self._find_sol = sol
         palette = palette if palette in ("HOO", "SHO") else ""
-        threading.Thread(target=self._find_work, args=(sol, list(self.mine_known or []), palette, self._find_id), daemon=True,
+        threading.Thread(target=self._find_work, args=(sol, list(self.mine_known or []), palette, self._find_id, self._pointed()), daemon=True,
                          name="aletheia-finds").start()
 
     def _find_note(self, text):
@@ -2641,7 +2644,82 @@ class AletheiaApp:
         self.mine_find_out.outputs = ()
         self.mine_find_out.append_display_data(HTML(f"<div class='fd-wait'>{text}</div>"))
 
-    def _find_work(self, sol, known, palette, job):
+    # ----------------------------------------------------------------- Session 54: the discovery record
+    def _pointed(self):
+        """The places you had already clicked or circled in this picture (the record says whether a find came first)."""
+        return [tuple(map(float, p[:2])) for p in list(self.mine_points) + ([self.mine_circle] if self.mine_circle else [])]
+
+    def _record_show(self):
+        """Draws the Record view again (after a new entry, or another choice)."""
+        import time as _t
+        from IPython.display import HTML
+        import aletheia_record as rec
+        try:
+            page = rec.view_html(self.base, int(_t.time() * 1000) % 10 ** 9, self._rec_run, self._rec_all)
+            self.mine_rec_out.outputs = ()
+            self.mine_rec_out.append_display_data(HTML(page))
+        except Exception as exc:
+            hl.log_problem("discovery record: view", exc)
+
+    def _record_done(self):
+        import aletheia_record as rec
+        try:
+            rec.backup(self.base, self._reports_dir())
+        except Exception as exc:
+            hl.log_problem("discovery record: second copy", exc)
+        self._record_show()
+
+    def _record_search(self, sol, finds, info, palette, known, pointed, seconds, jpeg):
+        """Every search is written down, also one that found nothing. A problem here never stops the search itself."""
+        import aletheia_credits as cr
+        import aletheia_record as rec
+        try:
+            credit = cr.line(cr.get(self.base, Path(sol["path"]).name))
+            return rec.record_search(self.base, sol, finds, info, seconds=round(seconds, 1), palette=palette, pointed=pointed, known=known,
+                                     lists=sol.get("known_from", "not asked"), credit=credit, hint=(self.mine_hint.value or "").strip(), jpeg=jpeg)
+        except Exception as exc:
+            hl.log_problem("discovery record: search", exc)
+            return None
+
+    def _record_check(self):
+        """A full check of a place where a find is: its outcome goes into the record."""
+        import aletheia_record as rec
+        try:
+            if self.result is None or self.mine_sol is None or not self.mine_finds or self._rec_run is None:
+                return
+            c = self.result["coord"]
+            x, y = self.mine_sol["to_pixel"](c.ra.deg, c.dec.deg)
+            x, y = float(np.ravel(x)[0]), self.mine_sol["disp"].shape[0] - 1 - float(np.ravel(y)[0])
+            far = lambda q: np.hypot(q["x"] - x, q["y"] - y) * float(self.mine_sol["scale"]) / max(12.0, .6 * q["diameter_arcsec"])
+            q = min(self.mine_finds, key=far)
+            if far(q) > 1:
+                return
+            rec.record_check(self.base, self._rec_run, q["n"], rec.facts(self.result, known_level(self.result["known"])))
+            self._record_done()
+        except Exception as exc:
+            hl.log_problem("discovery record: check", exc)
+
+    def _record_call(self, what, run=0, n=0):
+        """The buttons of the Record view."""
+        import aletheia_record as rec
+        what = str(what)
+        if what == "scope":
+            self._rec_all = bool(run)
+            self._record_show()
+        elif what.startswith("mark:"):
+            rec.record_mark(self.base, run, n, what[5:])
+            self._record_done()
+        elif what in ("pdf", "bundle"):
+            self.mine_status.value = "&nbsp;Making the " + ("PDF..." if what == "pdf" else "folder for a professional...")
+            out = self.base / "results" / "discovery_record" / "made"
+            f = rec.pdf(self.base, run, n, out) if what == "pdf" else rec.bundle(self.base, out)
+            where = self._export(f, "Discovery record")
+            if where is None:
+                self._offer(f, "application/pdf" if what == "pdf" else "application/zip")
+            self.mine_status.value = f"&nbsp;Saved {html_escape(f.name)}" + (f" in {html_escape(str(where))}" if where else "")
+            self._notice(f"Saved: {f.name}" + (" (reports folder, Discovery record)" if where else ""))
+
+    def _find_work(self, sol, known, palette, job, pointed=()):
         import json
         import subprocess
         import sys as _sys
@@ -2673,9 +2751,11 @@ class AletheiaApp:
                 raise RuntimeError("the search ended early: " + (folder / "log.txt").read_text(errors="replace")[-300:])
             got = json.loads((folder / "finds.json").read_text(encoding="utf-8"))
             finds = sh.place(got["finds"], got["info"], sol, known)
-            page = sh.view_html(finds, got["info"], sol, f"{job}{int(t0) % 10 ** 7}", up._jpeg(sol))
+            jpeg = up._jpeg(sol)
+            page = sh.view_html(finds, got["info"], sol, f"{job}{int(t0) % 10 ** 7}", jpeg)
             if job != self._find_id:
                 return
+            self._rec_run = self._record_search(sol, finds, got["info"], palette, known, pointed, _t.time() - t0, jpeg)
             self.mine_finds = finds
             btn = getattr(self, "_ws_find_btn", None)
             if btn is not None:
@@ -2683,6 +2763,7 @@ class AletheiaApp:
             self.mine_find_out.outputs = ()
             self.mine_find_out.append_display_data(HTML(page))
             n = sum(q["grade"] in "AB" for q in finds)
+            self._record_done()
             self._action_log(f"Finds: {n} A or B, {len(finds) - n} weaker, {_t.time() - t0:.0f} s ({Path(sol['path']).name}, {got['info']['colours']['palette']})")
         except Exception as exc:
             if job == self._find_id:
@@ -3470,6 +3551,7 @@ class AletheiaApp:
         finally:
             got = self._circle_capture() if getattr(self, "_circle_ok", False) else None
             self._restore(snap)
+            self._record_show()
             if self.mine_sol is not None and self.mine_finds is None:      # Session 53: the circle ended that search
                 self._find_start()
             # Session 44d: you drew the circle on the original: its buttons now work on that area too
