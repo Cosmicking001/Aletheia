@@ -199,7 +199,20 @@ def gas_sigma(gas, d_px):
 
 
 # ------------------------------------------------------------------ the verdict, in words
-def verdict(p, src, gas, spread, level):
+def in_picture(q):
+    """Session 61: what the person's own picture says of an [O III] glow, measured by the search (not by the network).
+    None for other light: [O III] is the one the surveys have no filter for, so they can neither show nor refuse it.
+    Otherwise dict(wider, look, words): look = clearly wider than stars and round."""
+    if q.get("light") != "[O III]":
+        return None
+    h, st, rnd = q.get("half"), q.get("star_half"), q.get("roundness") or 0
+    wider = h / st if h and st else None
+    look = bool(wider and wider >= 1.6 and rnd >= .6 and q.get("grade") in ("A", "B"))
+    words = f"in your picture: {'a round' if rnd >= .6 else 'an uneven'} [O III] {'ring' if q.get('shell') else 'glow'}" + (f", {wider:.1f} times as wide as a star" if wider else "")
+    return dict(wider=wider, look=look, words=words)
+
+
+def verdict(p, src, gas, spread, level, photo=None):
     """dict(score 0 to 100 or None, words, why). p: the five shares; level: what the check in other surveys said."""
     neb, top = float(p[0]), int(np.argmax(p))
     why = []
@@ -212,8 +225,12 @@ def verdict(p, src, gas, spread, level):
     blind = (gas is None or gas < 4) and level in (None, "open", "trace", "missing")
     if level is None and top == 1 and p[1] >= .6 and spread is not None and spread < .2:
         blind = False                                        # a weaker find, not looked for in other surveys: clearly stars
-    if neb < .5 and (top == 4 or blind):
+    if neb < .5 and (top == 4 or blind) and not (photo and photo["look"]):
         return dict(score=None, words="AI: no opinion, the surveys show nothing clear here", why=why)
+    if photo and neb < .5 and not (photo["wider"] and photo["wider"] < (1.6 if level == "star" else 1.35)):
+        # a low score would only mean that the surveys, which have no [O III] filter, show the stars around it (StDr 160: 24)
+        return dict(score=None, look=photo["look"], why=[photo["words"], "the surveys it learned from have no [O III] filter, so they cannot show this light"],
+                    words="AI: cannot judge [O III] light yet" + (", worth a close look" if photo["look"] else ""))
     s = int(round(100 * neb))
     if s >= 80:
         w = "looks like a real nebula"
@@ -275,7 +292,7 @@ def judge_all(finds, net, fetcher=None, going=None, done=None, workers=6):
                 except Exception:
                     sp = None
                 break
-        return dict(verdict(p, src, g, sp, level), shares=[round(float(v), 3) for v in p], pictures=src, gas=None if g is None else round(min(g, 9999), 1))
+        return dict(verdict(p, src, g, sp, level, in_picture(q)), shares=[round(float(v), 3) for v in p], pictures=src, gas=None if g is None else round(min(g, 9999), 1))
 
     def safe(q):
         try:
@@ -292,6 +309,7 @@ def judge_all(finds, net, fetcher=None, going=None, done=None, workers=6):
 
 
 def order(finds):
-    """Best first: 50 and more by score, then those without an opinion, then the lower scores. Nothing is left out."""
+    """Best first: 50 and more by score, then [O III] glows worth a close look, then the rest without an opinion, then the
+    lower scores. Nothing is left out."""
     s = lambda q: (q.get("ai") or {}).get("score")
-    return sorted(finds, key=lambda q: (0, -s(q)) if s(q) is not None and s(q) >= 50 else (1, q["n"]) if s(q) is None else (2, -s(q)))
+    return sorted(finds, key=lambda q: (0, -s(q)) if s(q) is not None and s(q) >= 50 else (.5 if q["ai"].get("look") else 1, q["n"]) if s(q) is None and q.get("ai") else (1, q["n"]) if s(q) is None else (2, -s(q)))

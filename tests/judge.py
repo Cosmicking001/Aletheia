@@ -73,6 +73,16 @@ check(v([.1, .1, 0, 0, .8], 0, "star")["score"] is None, "empty in the surveys: 
 check(v([.1, .6, .1, .1, .1], 1, "open")["score"] is None, "a glow no survey reaches: no opinion instead of a low score")
 check(v([.1, .7, .1, .1, 0], 1, "star")["score"] == 10, "stars there: a low score, with the word stars")
 check(v([.92, .02, .02, .02, .02], 50, "real")["score"] == 92, "a clear nebula: a high score")
+# Session 61: StDr 160, a round [O III] ring, 2.1 times as wide as a star, was called "stars" with 24 by surveys without [O III]
+ring = dict(light="[O III]", half=14.4, star_half=6.9, roundness=.88, shell=True, grade="A")
+P = [.24, .50, .02, .13, .12]
+o = lambda q, p=P, level="none", gas=6: aj.verdict(p, ["iphas", "iphas", "ps", "dss2", "dss2"], gas, .1, level, aj.in_picture(q))
+check(o(ring)["score"] is None and o(ring)["look"], "an [O III] ring no survey can show: no low score, worth a close look")
+check(o(ring, gas=1)["look"] and o(ring, [.1, .1, 0, 0, .8])["look"], "the same when the surveys are empty there")
+check(o(dict(ring, half=7.2))["score"] == 24, "an [O III] coloured star, as wide as a star: the low score stays")
+check(o(dict(ring, half=10.0), level="star")["score"] == 24, "stars seen there and hardly wider than one: the low score stays")
+check(o(dict(ring, light="H-alpha"))["score"] == 24, "H-alpha light the surveys can show: nothing changes")
+check(o(ring, [.9, .02, .02, .03, .03], "real", 50)["score"] == 90, "a clear nebula keeps its high score")
 import aletheia_shells as sh
 M = [dict(n=i, grade="C", diameter_arcsec=20, ai=dict(score=s)) for i, s in ((1, 80), (2, None), (3, 10))]
 check(len(sh.shown(M)[1]) == 3, "weaker finds are judged too")
@@ -80,5 +90,7 @@ check(sh.ai_summary(M) == "looked at 3: 1 like a nebula, 0 not sure, 1 unlikely,
 check("nothing to judge" in sh.ai_line(dict(ai=True), 0) and sh.ai_line({}, 0) == "", "no finds: it says so")
 Q = [dict(n=n, ai=dict(score=s)) for n, s in ((1, 10), (2, None), (3, 91), (4, 55), (5, 40))]
 check([q["n"] for q in aj.order(Q)] == [3, 4, 2, 5, 1], "best first, no opinion in the middle, nothing left out")
+T = [dict(n=1, ai=dict(score=10)), dict(n=2, ai=dict(score=None)), dict(n=3, ai=dict(score=None, look=True)), dict(n=4, ai=dict(score=88)), dict(n=5)]
+check([q["n"] for q in aj.order(T)] == [4, 3, 2, 5, 1], "worth a close look comes right after the high scores")
 print("PASSED" if not bad else f"FAILED: {bad}")
 sys.exit(bool(bad))

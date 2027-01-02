@@ -826,7 +826,8 @@ CSS = """
 .ey-info { display:grid; grid-template-columns:minmax(0,.98fr) minmax(0,1.1fr) minmax(0,1.3fr); gap:16px; margin-top:12px; } .ey-info h5 { display:flex; align-items:center; gap:10px; min-height:22px; font-size:13px; font-weight:600; color:#A9AFB6; margin-bottom:6px; } .ey-pos { display:grid; grid-template-columns:auto 1fr; gap:1px 10px; align-items:baseline; margin-bottom:8px; } .ey-pos i { font-style:normal; font-size:12px; color:#A9AFB6; } .ey-pos b { font-size:15px; font-weight:500; letter-spacing:-.01em; white-space:nowrap; user-select:text; } .ey-b.copy { padding:1px 9px; font-size:12px; }
 .ey dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:2px 10px; margin:0; font-size:12px; line-height:1.4; } .aletheia .ey dt { color:#A9AFB6; font-weight:400; white-space:nowrap; margin:0; line-height:1.45; } .aletheia .ey dd { margin:0; color:#E8EAED; line-height:1.45; } .ey dd.m { white-space:nowrap; letter-spacing:-.02em; }
 .aletheia .ey dd:not(.m) { overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; } @media (min-width:1241px) { .ey-info { max-height:216px; overflow:auto; } }
-.ey-score { display:flex; align-items:center; gap:10px; margin-bottom:6px; } .ey-score > b { font-size:38px; line-height:.95; font-weight:700; font-stretch:112%; letter-spacing:-.02em; font-variant-numeric:tabular-nums; } .ey-score strong { display:block; font-size:14px; line-height:1.3; font-weight:650; } .ey-score span { font-size:12px; color:#A9AFB6; }
+.ey-score { display:flex; align-items:center; gap:10px; margin-bottom:6px; } .ey-score > b { font-size:38px; line-height:.95; font-weight:700; font-stretch:112%; letter-spacing:-.02em; font-variant-numeric:tabular-nums; } .ey-score > b.look { font-size:24px; letter-spacing:0; } .ey-s.look { font-size:15px; }
+.ey-score strong { display:block; font-size:14px; line-height:1.3; font-weight:650; } .ey-score span { font-size:12px; color:#A9AFB6; }
 .ey-sh { display:flex; gap:2px; height:6px; } .ey-sh u { display:block; border-radius:3px; transition:width .9s cubic-bezier(.23,1,.32,1); } .ey-lg { display:flex; flex-wrap:wrap; gap:0 10px; margin:5px 0 4px; font-size:12px; color:#C9CED4; } .ey-lg i { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; } .ey-lg b { font-weight:650; font-variant-numeric:tabular-nums; } .ey ul { margin:0; padding-left:16px; font-size:12px; color:#D2D6DB; list-style:disc; } .ey p { margin:0; }
 @container (max-width:580px) { .ey-info { grid-template-columns:1fr 1fr; } } @container (max-width:430px) { .ey-info { grid-template-columns:1fr; } .ey-view { grid-template-columns:1fr; grid-template-rows:1fr 1fr; height:460px; } .ey-bar { flex-wrap:wrap; } .ey-bar h4 { flex-basis:60%; } } @media (max-width:900px) { .ey-gal { max-height:none; } .fd-sw { flex-wrap:wrap; } } @media (prefers-reduced-motion:reduce) { .ey-pic path { animation:none; stroke-dashoffset:0; } .ey-s.wait::before, .ey-look::before { animation:none; } .ey-sh u { transition:none; } }
 .aletheia.ws.night .ey img, .aletheia.ws.night .ey canvas { filter:grayscale(1) sepia(1) saturate(6) hue-rotate(-50deg) brightness(.55); } .aletheia.ws.night .ey, .aletheia.ws.night .ey *, .aletheia.ws.night .fd-sw * { color:#D9534D !important; } .aletheia.ws.night .ey path { stroke:#D9534D !important; } .aletheia.ws.night .ey u, .aletheia.ws.night .ey i { filter:grayscale(1) sepia(1) saturate(6) hue-rotate(-50deg) brightness(.6); } .aletheia.ws.night .ey-b, .aletheia.ws.night .fd-seg [aria-pressed=true] { background:#3A1513; }
@@ -858,7 +859,7 @@ def ai_script(uid, q):
     line = v["words"].split(", ")[0] if s is None else v["words"]      # short in the row; the reasons show on pointing at it
     a = json.dumps([str(uid), str(q["n"]), "\u2013" if s is None else str(s), lev, line, tip]).replace("</", "<\\/")
     return f"""<script>(() => {{ const [u, n, s, l, w, t] = {a}; const b = document.querySelector("#fd" + u + ' .fd-i[data-n="' + n + '"]'); if (!b) return; const e = b.querySelector(".fd-ai"), m = b.querySelector(".fd-aiw");
-if (e) {{ e.textContent = s; e.dataset.l = l; e.title = t; }} if (m) {{ m.textContent = w; m.title = t; }} }})();</script>""" + _put(uid, q["n"], "ai", dict(score=s, words=(lambda t: t[0].upper() + t[1:])(v["words"].removeprefix("AI: ")), why=v["why"], shares=v.get("shares")))
+if (e) {{ e.textContent = s; e.dataset.l = l; e.title = t; }} if (m) {{ m.textContent = w; m.title = t; }} }})();</script>""" + _put(uid, q["n"], "ai", dict(score=s, words=(lambda t: t[0].upper() + t[1:])(v["words"].removeprefix("AI: ")), why=v["why"], shares=None if "look" in v else v.get("shares"), look=bool(v.get("look"))))
 
 
 def ai_line(info, n):
@@ -872,7 +873,9 @@ def ai_line(info, n):
 def ai_summary(finds):
     """What the AI judge found, in one line."""
     s = [q["ai"]["score"] for q in finds if q.get("ai")]
-    told = [v for v in s if v is not None]
+    told, look = [v for v in s if v is not None], sum(bool(q["ai"].get("look")) for q in finds if q.get("ai"))
+    if look:
+        return f"looked at {len(s)}: {look} [O III] glow{'s' if look > 1 else ''} worth a close look, {sum(v >= 60 for v in told)} like a nebula, {sum(35 <= v < 60 for v in told)} not sure, {sum(v < 35 for v in told)} unlikely, {len(s) - len(told) - look} no opinion"
     if not told:
         return f"looked at {len(s)}, no opinion on any: the surveys show nothing clear there, or the size is outside 6 to 75 arcsec"
     return f"looked at {len(s)}: {sum(v >= 60 for v in told)} like a nebula, {sum(35 <= v < 60 for v in told)} not sure, {sum(v < 35 for v in told)} unlikely, {len(s) - len(told)} no opinion"
