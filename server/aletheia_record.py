@@ -204,7 +204,7 @@ def record_surveys(base, run, finds):
             last = f["surveys"][-1] if f and f["surveys"] else None
             if last is None or last["words"] != q["seen"]["words"]:
                 new.append(dict(n=q["n"], words=q["seen"]["words"], level=q["seen"]["level"],
-                                surveys=[{k: r.get(k) for k in ("name", "result", "sigma", "steep", "expected") if r.get(k) is not None} for r in q["seen"]["rows"]]))
+                                surveys=[{k: r.get(k) for k in ("name", "result", "sigma", "steep", "spread", "expected") if r.get(k) is not None} for r in q["seen"]["rows"]]))
         return append(base, "surveys", run=run, finds=new) if new else None
 
 

@@ -3995,7 +3995,7 @@ class AletheiaApp:
             folder.mkdir(parents=True, exist_ok=True)
             self._set_progress(10, "Submission pack: writing the report...")
             out = self._report_inner(r, offer=False)
-            shutil.copy(out["path"], folder / Path(out["path"]).name)
+            shutil.copyfile(out["path"], folder / Path(out["path"]).name)
             self._set_progress(55, "Submission pack: survey images...")
             surveys = self._write_cutouts(folder / "survey_images") if self.panel else []
             self._set_progress(85, "Submission pack: dossier and draft emails...")
