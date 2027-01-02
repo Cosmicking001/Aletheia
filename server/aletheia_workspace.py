@@ -827,7 +827,8 @@ def apply(ui, base, extra_panels=()):
     # Session 47: the chosen picture while it is not solved yet (the solved one and its results stay behind it)
     nxt = W.HTML()
     nxt.add_class("ws-next")
-    img_body = W.VBox([nxt, ui.mine_rec_out, ui.mine_find_out, ui.mine_all_out, ui.mine_meas_out, cmp_bar, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out])
+    ui.mine_find_say.layout.display = "none"
+    img_body = W.VBox([nxt, ui.mine_rec_out, ui.mine_find_out, ui.mine_find_say, ui.mine_all_out, ui.mine_meas_out, cmp_bar, ui.mine_cmp_out, ui.mine_neb_out, ui.mine_out])
     img_body.add_class("ws-body")
     # Session 48: one process at a time, each fitting the window; Run all shows each as it finishes
     for w, k in ((ui.mine_find_out, "finds"), (ui.mine_rec_out, "record"), (ui.mine_all_out, "run"), (ui.mine_meas_out, "measure"), (cmp_bar, "blink"), (ui.mine_cmp_out, "blink"),

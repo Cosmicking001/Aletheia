@@ -1167,6 +1167,7 @@ class AletheiaApp:
                                      tooltip="Plate solve, measure, analyse, compare with surveys, stars and emission, "
                                              "candidate report and submission pack, then one summary")
         self.mine_all_out, self.last_pack = W.Output(), None
+        self.mine_find_say = W.Output()      # results that arrive later: writing them into mine_find_out would redraw the whole view
         self.mine_find_out, self.mine_finds, self._find_proc, self._find_id, self._find_sol = W.Output(), None, None, 0, None
         self.mine_rec_out, self._rec_run, self._rec_all, self._find_page = W.Output(), None, False, None      # Session 53
         self.web = False   # Session 22: True in the web edition (no Drive, no Colab; files offered as downloads)
@@ -2642,7 +2643,7 @@ class AletheiaApp:
 
     def _find_note(self, text):
         from IPython.display import HTML
-        self.mine_find_out.outputs = ()
+        self.mine_find_out.outputs = self.mine_find_say.outputs = ()
         self.mine_find_out.append_display_data(HTML(f"<div class='fd-wait'>{text}</div>"))
 
     # ----------------------------------------------------------------- Session 54: the discovery record
@@ -2763,7 +2764,7 @@ class AletheiaApp:
             btn = getattr(self, "_ws_find_btn", None)
             if btn is not None:
                 btn.description = f"Finds {sum(q['grade'] in 'AB' for q in finds[:sh.SHOWN])}"
-            self.mine_find_out.outputs = ()
+            self.mine_find_out.outputs = self.mine_find_say.outputs = ()
             self.mine_find_out.append_display_data(HTML(page))
             n = sum(q["grade"] in "AB" for q in finds)
             self._record_done()
@@ -2805,7 +2806,7 @@ class AletheiaApp:
 
         def done(q):
             if job == self._find_id:
-                self.mine_find_out.append_display_data(HTML(sh.seen_script(uid, q)))
+                self.mine_find_say.append_display_data(HTML(sh.seen_script(uid, q)))
         try:
             cover = None if os.environ.get("ALETHEIA_FAKE_SURVEYS") else pn.covering_ids(sol["centre"], float(sol.get("radius") or .3))
             if todo:
@@ -2817,12 +2818,12 @@ class AletheiaApp:
 
                 def scored(q):
                     if job == self._find_id:
-                        self.mine_find_out.append_display_data(HTML(sh.ai_script(uid, q)))
+                        self.mine_find_say.append_display_data(HTML(sh.ai_script(uid, q)))
                 try:
                     aj.judge_all([q for q in both if not q.get("ai")], net, going=lambda: job == self._find_id, done=scored)
                     if job != self._find_id:
                         return
-                    self.mine_find_out.append_display_data(HTML(sh.order_script(uid, [q["n"] for q in aj.order(both)], sh.ai_summary(both))))
+                    self.mine_find_say.append_display_data(HTML(sh.order_script(uid, [q["n"] for q in aj.order(both)], sh.ai_summary(both))))
                     told = [q["ai"]["score"] for q in both if q.get("ai") and q["ai"]["score"] is not None]
                     self._action_log(f"Aletheia Eye: {len(told)} of {len(both)} finds scored ({', '.join(map(str, sorted(told, reverse=True)))}); {_t.time() - t1:.0f} s")
                 except Exception as exc:
@@ -3196,6 +3197,7 @@ class AletheiaApp:
         if self.mine_sol is not self._find_sol:        # Session 53: the finds belong to the picture, not to the object
             self._find_stop()
             self.mine_find_out.clear_output()
+            self.mine_find_say.clear_output()
         for out in (self.mine_meas_out, self.mine_cmp_out, self.mine_neb_out, self.mine_all_out):
             out.clear_output()
         # Session 27c: the survey views below (Live sky, Grid, Processing) belonged to the previous object too
@@ -3219,6 +3221,7 @@ class AletheiaApp:
         self._find_sol = None
         self._find_stop()
         self.mine_find_out.clear_output()
+        self.mine_find_say.clear_output()
         self._clear_object("your next image")
         self.mine_sol, self.mine_points, self.mine_known, self.mine_circle = None, [], [], None
         self.mine_out.clear_output()
