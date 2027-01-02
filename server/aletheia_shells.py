@@ -670,6 +670,8 @@ CSS = """
 .aletheia.ws.night .fd-lens img { filter:grayscale(1) sepia(1) saturate(6) hue-rotate(-50deg) brightness(.55); } .aletheia.ws.night .fd-g::after { display:none; } .aletheia.ws.night .fd-g::before { background:#6E2622; } .aletheia.ws.night .fd-lens u { border-color:#D9534D !important; } .aletheia.ws.night .fd-lens::after { background:none; box-shadow:none; }
 @media (prefers-reduced-motion:reduce) { .fd-g::after { animation:none; } }
 /* a narrow window: the picture above, the list below */
+.aletheia.ws .fd-l button.fd-i, .aletheia.ws .fd-l button.fd-i > span, .aletheia.ws .fd-l button.fd-i em { white-space:normal !important; } .aletheia.ws .fd-l button.fd-i > span { flex:1 1 0; min-width:0; }
+@media (min-width:1241px) { .fd-side { width:330px; min-width:0; max-width:330px; } }
 @media (max-width:1240px) { .fd { flex-direction:column; height:auto; } .fd-pic { flex:none; width:100%; height:52vh; } .fd-side { flex:none; width:100%; } .fd-l { overflow:visible; } }
 .fd-side { flex:0 0 330px; display:flex; flex-direction:column; min-height:0; font-size:13px; line-height:1.5; color:var(--ink,#E6E2D8); } .fd-side h4 { line-height:1.3 !important; font-size:15px; font-weight:600; margin:0 0 4px; } .fd-side p { margin:0 0 8px; color:#A3A8AE; font-size:12px; }
 .fd-t { display:flex; gap:12px; align-items:center; margin-bottom:8px; font-size:12px; } .aletheia.ws .fd .fd-t select { background:#15171A; color:inherit; border:1px solid #33383E; border-radius:8px; padding:3px 8px; font-family:inherit !important; font-size:12px !important; } .fd-t label { display:flex; gap:6px; align-items:center; }
