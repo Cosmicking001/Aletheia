@@ -709,7 +709,7 @@ def ai_script(uid, q):
     tip = v["words"] + ("\n" + "\n".join(w[0].upper() + w[1:] for w in v["why"]) if v["why"] else "")
     if v.get("shares"):
         tip += "\n" + ", ".join(f"{n} {100 * p:.0f}" for n, p in zip(names, v["shares"]))
-    line = v["words"] + (": " + v["why"][0] if v["why"] and s is not None else "")
+    line = v["words"].split(", ")[0] if s is None else v["words"]      # short in the row; the reasons show on pointing at it
     a = json.dumps([str(uid), str(q["n"]), "\u2013" if s is None else str(s), lev, line, tip]).replace("</", "<\\/")
     return f"""<script>(() => {{ const [u, n, s, l, w, t] = {a}; const b = document.querySelector("#fd" + u + ' .fd-i[data-n="' + n + '"]'); if (!b) return; const e = b.querySelector(".fd-ai"), m = b.querySelector(".fd-aiw");
 if (e) {{ e.textContent = s; e.dataset.l = l; e.title = t; }} if (m) {{ m.textContent = w; m.title = t; }} }})();</script>"""

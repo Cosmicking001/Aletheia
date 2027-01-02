@@ -204,7 +204,9 @@ def verdict(p, src, gas, spread, level):
     neb, top = float(p[0]), int(np.argmax(p))
     why = []
     if gas is not None:
-        why.append(f"gas stays when the stars are taken away ({NAMES[src[0]]})" if gas >= 4 else f"no clear gas left when the stars are taken away ({NAMES[src[0]]})")
+        points = spread is not None and spread < .2
+        why.append(f"no clear gas left when the stars are taken away ({NAMES[src[0]]})" if gas < 4 else f"some H-alpha light is left, as bright or red stars often leave it ({NAMES[src[0]]})" if points and neb < .5
+                   else f"gas stays when the stars are taken away ({NAMES[src[0]]})")
     if spread is not None:
         why.append("the light is spread out, like a cloud" if spread >= .35 else "the light sits in points, like stars" if spread < .2 else "the light is partly spread out")
     blind = (gas is None or gas < 4) and level in (None, "open", "trace", "missing")
