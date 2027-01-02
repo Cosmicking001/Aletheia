@@ -88,5 +88,10 @@ q = sh.place([dict(px=300.5, py=200.5, diameter_arcsec=20.0, grade="A", score=1.
              [dict(x=150, y=100, name="X 1", kind="PN", radius=.2)])[0]
 check(abs(q["x"] - 150) < .01 and abs(q["y"] - 100) < .01 and abs(q["dec"] - 349) < .01, f"place on the shown picture {q['x']:.2f}, {q['y']:.2f}")
 check(q["known"] == "X 1 (PN)", "a catalogued object at the place is named")
+# Session 60: the width of the light, against stars of the same brightness
+yy, xx = np.mgrid[:200, :200]
+one = lambda w: 10 + 150 * np.exp(-((xx - 100) ** 2 + (yy - 100) ** 2) / (2 * (w / 2.355) ** 2))
+check(abs(sh._half_width(one(6), 100, 100, 4)[0] - 6) < .6 and abs(sh._half_width(one(15), 100, 100, 4)[0] - 15) < .8, "widths of 6 and 15 px are measured right")
+check(sh._half_width(one(6), 5, 5, 4) is None, "at the edge of the picture no width is given")
 print("PASSED" if not fails else f"{len(fails)} FAILED")
 sys.exit(bool(fails))

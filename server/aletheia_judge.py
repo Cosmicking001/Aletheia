@@ -210,6 +210,8 @@ def verdict(p, src, gas, spread, level):
     if spread is not None:
         why.append("the light is spread out, like a cloud" if spread >= .35 else "the light sits in points, like stars" if spread < .2 else "the light is partly spread out")
     blind = (gas is None or gas < 4) and level in (None, "open", "trace", "missing")
+    if level is None and top == 1 and p[1] >= .6 and spread is not None and spread < .2:
+        blind = False                                        # a weaker find, not looked for in other surveys: clearly stars
     if neb < .5 and (top == 4 or blind):
         return dict(score=None, words="AI: no opinion, the surveys show nothing clear here", why=why)
     s = int(round(100 * neb))

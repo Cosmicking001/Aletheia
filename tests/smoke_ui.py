@@ -139,6 +139,25 @@ async def main():
             if await pg.locator(".fd-i").count():      # Session 53b: the zoom lens with its coordinates
                 await pg.locator(".ws-sec-finds").first.click()
                 await pg.wait_for_timeout(300)
+                try:      # Session 60: Aletheia Eye, the finds side by side and one close up
+                    await pg.wait_for_selector(".ey-card", timeout=10000)
+                    await pg.wait_for_timeout(1200)
+                    await pg.screenshot(path="/tmp/eye_all.png")
+                    await pg.locator(".ey-card").first.click()
+                    await pg.wait_for_selector(".ey-pic path.in", state="attached", timeout=9000)
+                    await pg.wait_for_timeout(1800)
+                    await pg.screenshot(path="/tmp/eye_one.png")
+                    z = await pg.evaluate("(() => { const d = document.querySelector('.ey-det'), m = d.querySelector('.ey-mt'), x = m.getContext('2d').getImageData(0, 0, m.width, m.height).data, w = document.querySelector('.ws-body.img'); let n = 0; for (let i = 3; i < x.length; i += 400) n += x[i] > 0; return [d.querySelector('.ey-pos').innerText.split(/\\s+/).join(' '), n, w.scrollHeight - w.clientHeight, [...d.querySelectorAll('.ey-info section')].every(e => e.scrollWidth <= e.clientWidth + 1)]; })()")
+                    check("RA" in z[0] and "Dec" in z[0] and z[1] > 50 and z[3], f"Aletheia Eye opens a find with its place, rings and light mountain ({z})")
+                    check(z[2] <= 6, f"a find close up fits the window ({z[2]} px over)")
+                    await pg.keyboard.press("Escape")
+                    check(await pg.locator(".ey-gal").is_visible(), "Esc goes back to all finds")
+                except Exception as exc:
+                    check(False, f"Aletheia Eye: {str(exc)[:200]}")
+                await pg.locator(".fd-seg [data-v=map]").click()
+                await pg.wait_for_timeout(300)
+                over = await pg.evaluate("(() => { const e = document.querySelector('.ws-body.img'); return e.scrollHeight - e.clientHeight; })()")
+                check(over <= 6, f"map and list fit the window ({over} px over)")
                 await pg.locator(".fd-i:visible").first.hover()
                 await pg.wait_for_timeout(400)
                 try:      # Session 55: every find is looked for in other surveys
@@ -149,9 +168,9 @@ async def main():
                 if await pg.locator(".fd-ai").count():
                     try:
                         await pg.wait_for_function("[...document.querySelectorAll('.fd-i:not(.weak) .fd-ai')].every(e => e.dataset.l !== 'wait')", timeout=120000)
-                        check(True, "AI judge answers for every find: " + str(await pg.evaluate("[...document.querySelectorAll('.fd-i:not(.weak)')].map(e => e.dataset.n + ':' + e.querySelector('.fd-ai').textContent).join(' ')")))
+                        check(True, "Aletheia Eye answers for every find: " + str(await pg.evaluate("[...document.querySelectorAll('.fd-i:not(.weak)')].map(e => e.dataset.n + ':' + e.querySelector('.fd-ai').textContent).join(' ')")))
                     except Exception:
-                        check(False, "AI judge answers for every find")
+                        check(False, "Aletheia Eye answers for every find")
                 z = await pg.evaluate("(() => { const z = document.querySelector('.fd-z'); return [z.classList.contains('show'), z.innerText, z.querySelector('img').naturalWidth]; })()")
                 check(z[0] and "RA " in z[1] and "Dec " in z[1] and z[2] > 100, f"pointing at a find shows the lens ({' '.join(z[1].split())})")
                 await pg.locator(".ws-sec-record").first.click()      # Session 54: the discovery record

@@ -344,7 +344,7 @@ def sky_words(ra, dec):
 
 
 def ai_words(a):
-    """The AI judge's opinion in one line, for the history and the PDF."""
+    """Aletheia Eye's opinion in one line, for the history and the PDF."""
     return a["words"] + (f", score {a['score']} of 100" if a.get("score") is not None else "") + (" (" + "; ".join(a["why"]) + ")" if a.get("why") else "")
 
 
@@ -480,7 +480,7 @@ def pdf(base, run, n, out_dir):
         line("Catalogues", words)
         line("Other telescopes", f["surveys"][-1]["words"] if f["surveys"] else "not looked at yet")
         if f["surveys"] and f["surveys"][-1].get("ai"):
-            line("AI judge", ai_words(f["surveys"][-1]["ai"]))
+            line("Aletheia Eye", ai_words(f["surveys"][-1]["ai"]))
         line("Judgement", f"{JUDGE[mark['judgement']]} ({when(mark['utc'])})" if mark else "not judged yet")
         head("History")
         for t, w in history(f):

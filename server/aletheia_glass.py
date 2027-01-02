@@ -77,12 +77,12 @@ def preview_uri(disp, rgb, side=960):
 def _font():
     """Session 49: one family for everything, Geist, and its own Geist Mono for coordinates (both SIL OFL, kept with the app)."""
     out = ""
-    for name, file in (("Aletheia Sans", "geist.woff2"), ("Aletheia Mono", "geist-mono.woff2")):
+    for name, file in (("Aletheia Sans", "geist.woff2"), ("Aletheia Mono", "geist-mono.woff2"), ("Mona Sans", "mona-sans.woff2"), ("Monaspace Neon", "monaspace-neon.woff2")):
         try:
             data = base64.b64encode((HERE / "assets" / file).read_bytes()).decode()
         except OSError:
             continue       # the fallbacks named beside it are used
-        out += (f"@font-face{{font-family:'{name}';font-weight:100 900;font-display:swap;"
+        out += (f"@font-face{{font-family:'{name}';font-weight:100 900;font-display:swap;{'font-stretch:75% 125%;' if name == 'Mona Sans' else ''}"
                 f"src:url(data:font/woff2;base64,{data}) format('woff2');}}")
     return out
 
@@ -430,7 +430,7 @@ def _ring():
     """assets/ring.js (the ring and the silver rims) and assets/liquid.js (the liquid metal of the results); without them the
     emblem, the glass buttons and the still metal of the styles are used."""
     out = ""
-    for name in ("ring.js", "liquid.js"):
+    for name in ("ring.js", "liquid.js", "eye.js"):
         try:
             out += (HERE / "assets" / name).read_text(encoding="utf-8") + "\n"
         except OSError:

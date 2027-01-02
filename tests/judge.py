@@ -73,6 +73,11 @@ check(v([.1, .1, 0, 0, .8], 0, "star")["score"] is None, "empty in the surveys: 
 check(v([.1, .6, .1, .1, .1], 1, "open")["score"] is None, "a glow no survey reaches: no opinion instead of a low score")
 check(v([.1, .7, .1, .1, 0], 1, "star")["score"] == 10, "stars there: a low score, with the word stars")
 check(v([.92, .02, .02, .02, .02], 50, "real")["score"] == 92, "a clear nebula: a high score")
+import aletheia_shells as sh
+M = [dict(n=i, grade="C", diameter_arcsec=20, ai=dict(score=s)) for i, s in ((1, 80), (2, None), (3, 10))]
+check(len(sh.shown(M)[1]) == 3, "weaker finds are judged too")
+check(sh.ai_summary(M) == "looked at 3: 1 like a nebula, 0 not sure, 1 unlikely, 1 no opinion", "one line says what the judge found")
+check("nothing to judge" in sh.ai_line(dict(ai=True), 0) and sh.ai_line({}, 0) == "", "no finds: it says so")
 Q = [dict(n=n, ai=dict(score=s)) for n, s in ((1, 10), (2, None), (3, 91), (4, 55), (5, 40))]
 check([q["n"] for q in aj.order(Q)] == [3, 4, 2, 5, 1], "best first, no opinion in the middle, nothing left out")
 print("PASSED" if not bad else f"FAILED: {bad}")

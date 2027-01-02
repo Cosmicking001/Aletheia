@@ -2799,7 +2799,8 @@ class AletheiaApp:
         net = aj.load(self.base / "config" / "ai_judge.npz")
         top = todo
         todo = [q for q in todo if not q.get("seen")]
-        if not todo and not (net and any(not q.get("ai") for q in top)):
+        both = [q for part in sh.shown(finds) for q in part]      # the AI judge looks at the weaker finds too
+        if not todo and not (net and any(not q.get("ai") for q in both)):
             return
 
         def done(q):
@@ -2818,14 +2819,14 @@ class AletheiaApp:
                     if job == self._find_id:
                         self.mine_find_out.append_display_data(HTML(sh.ai_script(uid, q)))
                 try:
-                    aj.judge_all([q for q in top if not q.get("ai")], net, going=lambda: job == self._find_id, done=scored)
+                    aj.judge_all([q for q in both if not q.get("ai")], net, going=lambda: job == self._find_id, done=scored)
                     if job != self._find_id:
                         return
-                    self.mine_find_out.append_display_data(HTML(sh.order_script(uid, [q["n"] for q in aj.order(top)])))
-                    told = [q["ai"]["score"] for q in top if q.get("ai") and q["ai"]["score"] is not None]
-                    self._action_log(f"AI judge: {len(told)} of {len(top)} finds scored ({', '.join(map(str, sorted(told, reverse=True)))}); {_t.time() - t1:.0f} s")
+                    self.mine_find_out.append_display_data(HTML(sh.order_script(uid, [q["n"] for q in aj.order(both)], sh.ai_summary(both))))
+                    told = [q["ai"]["score"] for q in both if q.get("ai") and q["ai"]["score"] is not None]
+                    self._action_log(f"Aletheia Eye: {len(told)} of {len(both)} finds scored ({', '.join(map(str, sorted(told, reverse=True)))}); {_t.time() - t1:.0f} s")
                 except Exception as exc:
-                    hl.log_problem("your image: AI judge", exc)
+                    hl.log_problem("your image: Aletheia Eye", exc)
             todo = [q for q in top if q.get("seen")]
             n = {k: sum(q["seen"]["level"] == k for q in todo) for k in ("real", "one", "star", "missing")}
             quiet = sorted({r["name"] + (": " + r["why"] if r.get("why") else "") for q in todo for r in q["seen"]["rows"] if r["result"] == "no answer"})

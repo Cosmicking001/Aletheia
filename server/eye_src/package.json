@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "description": "Aletheia Eye: the finds side by side, and each one as a picture with light rings and a light mountain",
+  "scripts": { "build": "esbuild eye.js --bundle --minify --format=iife --legal-comments=none --outfile=../assets/eye.js" },
+  "dependencies": { "ogl": "1.0.11", "d3-contour": "4.0.3", "d3-interpolate": "3.0.1", "esbuild": "0.25.0" }
+}

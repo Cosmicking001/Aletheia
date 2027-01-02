@@ -480,6 +480,12 @@ def search_file(path, factor, scale_shown, palette=None, progress=None):
     order = lambda q: ("ABC".index(q["grade"]), -q["score"])
     for q in sorted(finds, key=order)[:40]:                   # the close-ups of the lens, cut at full sharpness
         q["lens"], q["span"] = _lens(a, q, scale_shown / factor * f)
+    if progress:
+        progress("cutting the close-ups")
+    full, k = _original(path, a)                              # Session 60: from the file at its own size where that is larger
+    for q in sorted(finds, key=order)[:40]:
+        q["eye"], q["eye_span"] = _eye(full, q, k, scale_shown / factor * f / k, info["star_width"])
+    _widths(a, full, k, finds, scale_shown / factor * f / k)
     for q in finds:
         q["px"], q["py"] = (q["px"] + .5) * f - .5, (q["py"] + .5) * f - .5
         q.pop("map", None)
@@ -506,6 +512,76 @@ def _lens(a, q, scale, side=440):
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=88)
     return base64.b64encode(buf.getvalue()).decode(), (2 * h + 1) * scale
+
+
+def _original(path, a):
+    """(the picture at the file's own size, how many times larger it is than a). Row 0 = top. Only for ordinary picture files."""
+    try:
+        if str(path).lower().rsplit(".", 1)[-1] in ("jpg", "jpeg", "png"):
+            from PIL import Image
+            Image.MAX_IMAGE_PIXELS = None
+            im = Image.open(path)
+            k = im.size[0] / a.shape[1]
+            if k > 1.05 and im.size[0] * im.size[1] <= 80e6 and im.mode in ("RGB", "RGBA", "P") and a.ndim == 3:
+                return np.asarray(im.convert("RGB")), k
+    except Exception:
+        pass
+    return a, 1.0
+
+
+def _eye(a, q, k, scale, star, side=460):
+    """(JPEG as base64, width in arcsec): one find with some sky around it, for Aletheia Eye. A colour picture keeps its own light."""
+    import base64
+    import io
+
+    from PIL import Image
+    h = int(round(max(2.6 * q["diameter_arcsec"] / scale, 9 * star / scale, 24)))
+    x, y = int(round((q["px"] + .5) * k - .5)), int(round((q["py"] + .5) * k - .5))
+    b = np.asarray(a[max(0, y - h):y + h + 1, max(0, x - h):x + h + 1], np.float32)
+    if b.ndim == 2:
+        lo, hi = float(np.nanpercentile(b, 2)), float(np.nanpercentile(b, 99.9))
+        b = np.sqrt(np.clip((b - lo) / (hi - lo + 1e-9), 0, 1)) * 235 + 12
+    pad = ((max(0, h - y), max(0, y + h + 1 - a.shape[0])), (max(0, h - x), max(0, x + h + 1 - a.shape[1])))
+    b = np.pad(np.nan_to_num(b), pad + ((0, 0),) * (b.ndim - 2))
+    im = Image.fromarray(np.clip(b, 0, 255).astype("uint8")).convert("RGB").resize((side, side), Image.BICUBIC)
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=90)
+    return base64.b64encode(buf.getvalue()).decode(), (2 * h + 1) * scale
+
+
+def _half_width(L, x, y, reach):
+    """Width (px) of the brightest patch within reach of x, y, at half of its brightness above the sky around it, and that brightness; None at the edge."""
+    from scipy import ndimage
+    x, y, n = int(round(x)), int(round(y)), int(max(24, 5 * reach))
+    if min(x, y) < n or x >= L.shape[1] - n or y >= L.shape[0] - n:
+        return None
+    g = ndimage.gaussian_filter(np.nan_to_num(L[y - n:y + n + 1, x - n:x + n + 1].astype(np.float32)), .6)
+    k = int(max(1, reach))
+    c = g[n - k:n + k + 1, n - k:n + k + 1]
+    j, i = np.unravel_index(int(np.argmax(c)), c.shape)
+    j, i, sky = j + n - k, i + n - k, float(np.median(g))
+    lab, _n = ndimage.label(g > sky + (g[j, i] - sky) / 2)
+    area = int((lab == lab[j, i]).sum()) if lab[j, i] else 0
+    return (2 * float(np.sqrt(area / np.pi)), float(g[j, i]) - sky) if 0 < area < .3 * g.size else None
+
+
+def _widths(a, full, k, finds, scale):
+    """Session 60: how wide the light of each find is at half brightness, beside the stars of this picture measured the same way."""
+    grey = lambda v: np.asarray(v, np.float32) if v.ndim == 2 else np.asarray(v, np.float32).mean(-1)
+    st, fw = star_list(grey(a))
+    L = grey(full)
+    at = lambda v: (v + .5) * k - .5
+    st = st[np.random.default_rng(3).permutation(len(st))[:900]] if len(st) else st
+    w = [v for v in (_half_width(L, at(x), at(y), max(2, .8 * fw * k)) for x, y, *_r in st) if v]
+    w = np.array(w) if w else np.zeros((0, 2))
+    for q in sorted(finds, key=lambda q: ("ABC".index(q["grade"]), -q["score"]))[:60]:
+        d = q["diameter_arcsec"]
+        v = _half_width(L, at(q["px"]), at(q["py"]), .35 * d / scale)
+        if v and .3 * d <= v[0] * scale <= 1.6 * d:           # a star inside a large shell is not its width
+            q["half"] = round(v[0] * scale, 1)
+            same = w[(w[:, 1] > .6 * v[1]) & (w[:, 1] < 1.6 * v[1] + 5), 0]      # a brighter star always looks wider
+            if len(same) >= 12:
+                q["star_half"] = round(float(np.median(same)) * scale, 1)
 
 
 def _hms(ra, dec):
@@ -558,13 +634,18 @@ def _cutout(sol, q, side=132):
 SHOWN = 12            # of grades A and B; the rest is kept behind "weaker"
 
 
+def shown(finds):
+    """(the finds in the list, the weaker ones behind the tick box)"""
+    good = [q for q in finds if q["grade"] in "AB"]
+    return good[:SHOWN], (good[SHOWN:] + [q for q in finds if q["grade"] == "C"])[:24]
+
+
 def view_html(finds, info, sol, uid, jpeg):
     """The Finds view: your picture with numbered rings, and a list beside it. jpeg: base64 of the shown picture."""
     import html
     H, W = sol["disp"].shape
     good = [q for q in finds if q["grade"] in "AB"]
-    first, rest = good[:SHOWN], good[SHOWN:] + [q for q in finds if q["grade"] == "C"]
-    rest = rest[:24]
+    first, rest = shown(finds)
     asked = {q["n"] for q in first}
     k = max(W, H) / 1000.0
     col = lambda q: "#9AA3AD" if q["known"] else {"A": "#7FF0E0", "B": "#F0B45A"}.get(q["grade"], "#8A9098")
@@ -588,7 +669,7 @@ def view_html(finds, info, sol, uid, jpeg):
                else "Not catalogued in the lists checked so far")
         return (f"<button class='fd-i{' weak' if weak else ''}' data-n='{q['n']}' data-p='{q['ra']:.6f},{q['dec']:.6f},{d / 120:.4f}'>"
                 f"<img src='data:image/jpeg;base64,{_cutout(sol, q)}' alt=''><span><b>{q['n']}</b><i class='g{q['grade']}'>{q['grade']}</i>"
-                f"<span class='fd-w'>{html.escape(', '.join(what))}</span><em class='{'kn' if q['known'] else ''}'>{cat}</em>{see(q)}</span>" + ("<strong class='fd-ai' data-l='wait' title='The AI judge is looking'>...</strong>" if info.get("ai") and q["n"] in asked else "") + "</button>")
+                f"<span class='fd-w'>{html.escape(', '.join(what))}</span><em class='{'kn' if q['known'] else ''}'>{cat}</em>{see(q)}{"<em class='fd-aiw'></em>" if info.get("ai") and weak else ""}</span>" + ("<strong class='fd-ai' data-l='wait' title='Aletheia Eye is looking'>...</strong>" if info.get("ai") else "") + "</button>")
     c = info["colours"]
     hit = sum(bool(q["known"] or q["inside"]) for q in first)
     head = "No clear round glow found" if not first else (
@@ -611,13 +692,14 @@ def view_html(finds, info, sol, uid, jpeg):
                             r=round(max(.62 * d / float(sol["scale"]), 9 * k), 1),
                             t=f"{q['n']} · {q['grade']} · " + (f'{d:.0f}"' if d < 100 else f"{d / 60:.1f}'"))
     zoom = json.dumps(zoom).replace("</", "<\\/")
-    return f"""<div id="fd{uid}" class="fd"><div class="fd-pic"><svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMinYMin meet">
+    eye = eye_data(first, rest, info, sol, uid) if first or rest else ""
+    return f"""{eye and f'<div class="fd-sw" id="fs{uid}"><div class="fd-seg" role="group" aria-label="View"><span role="button" tabindex="0" data-v="eye" aria-pressed="true">Aletheia Eye</span><span role="button" tabindex="0" data-v="map" aria-pressed="false">Map and list</span></div>{ai_line(info, len(first) + len(rest)).replace("<b>Aletheia Eye</b> ", "")}</div><div class="ey" id="ey{uid}"></div>'}<div id="fd{uid}" class="fd"><div class="fd-pic"><svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMinYMin meet">
 <image href="data:image/jpeg;base64,{jpeg}" width="{W}" height="{H}"/>{''.join(ring(q, 0) for q in first)}{''.join(ring(q, 1) for q in rest)}</svg>
 <div class="fd-z"><div class="fd-g"><div class="fd-lens"><img alt="" draggable="false"><u></u></div></div><div class="fd-c"><b></b><span></span><span></span></div></div></div>
-<div class="fd-side"><h4>{head}</h4><p>{' '.join(notes)}</p>
+<div class="fd-side"><h4>{head}</h4><p>{' '.join(notes)}</p>{ai_line(info, len(first) + len(rest))}
 <div class="fd-t"><select title="Which palette your picture uses">{opt}</select>{f'<label><input type="checkbox" class="fd-more"> weaker finds ({len(rest)})</label>' if rest else ''}</div>
 <div class="fd-l">{''.join(row(q, 0) for q in first)}{''.join(row(q, 1) for q in rest)}</div>
-<p class="fd-f">Press a number or a row to check that spot in the catalogues and surveys. A and B are only how clear the glow is; every one is a candidate until checked. {"The number on the right is the AI judge: how much it looks like a real nebula, 0 to 100. A dash is no opinion. " if info.get("ai") else ""}Other surveys: NSNS by Stefan Ziegenbalg (simg.de, CC BY-NC-SA 4.0), IPHAS, VPHAS+, SHS, Pan-STARRS, DECam, DSS2.</p></div></div>
+<p class="fd-f">Press a number or a row to check that spot in the catalogues and surveys. A and B are only how clear the glow is; every one is a candidate until checked. {"The number on the right is from Aletheia Eye: how much it looks like a real nebula, 0 to 100. A dash is no opinion. " if info.get("ai") else ""}Other surveys: NSNS by Stefan Ziegenbalg (simg.de, CC BY-NC-SA 4.0), IPHAS, VPHAS+, SHS, Pan-STARRS, DECam, DSS2.</p></div></div>
 <script>(() => {{ const r = document.getElementById("fd{uid}"); if (!r) return;
 const call = (n, a) => window.aletheiaBridge ? window.aletheiaBridge(n, a) : Promise.reject();
 const rows = [...r.querySelectorAll(".fd-i")], rings = [...r.querySelectorAll(".fd-r")];
@@ -648,7 +730,45 @@ svg.addEventListener("click", (e) => {{ const n = at(e); if (n) open(n); }});
 for (const e of rows) {{ const n = e.dataset.n; e.addEventListener("pointerenter", () => on(n)); e.addEventListener("focus", () => on(n)); e.addEventListener("pointerleave", () => on(null)); e.addEventListener("click", () => open(n)); }}
 new ResizeObserver(fit).observe(pic); fit();
 const m = r.querySelector(".fd-more"); if (m) m.addEventListener("change", () => r.classList.toggle("more", m.checked));
-r.querySelector("select").addEventListener("change", (e) => call("aletheia.palette", [e.target.value])); }})();</script>"""
+r.querySelector("select").addEventListener("change", (e) => call("aletheia.palette", [e.target.value])); }})();</script>{eye}"""
+
+
+def eye_data(first, rest, info, sol, uid):
+    """The data and the start of Aletheia Eye (assets/eye.js). Without that file, or without its start, the map and the list stay."""
+    import json
+
+    import astropy.units as u
+    from astropy.coordinates import SkyCoord, get_constellation
+    H, W = sol["disp"].shape
+    both = first + rest
+    c = SkyCoord([q["ra"] for q in both] * u.deg, [q["dec"] for q in both] * u.deg)
+    con, gal, scale, out = get_constellation(c), c.galactic, float(sol["scale"]), []
+    weak = {q["n"] for q in rest}
+    size = lambda d: f'{d:.0f}"' if d < 100 else f"{d / 60:.1f}'"
+    for i, q in enumerate(both):
+        ra, dec = _hms(q["ra"], q["dec"])
+        d, hw, st, known = q["diameter_arcsec"], q.get("half"), q.get("star_half"), q["known"] or ""
+        src, span = (q["eye"], q["eye_span"]) if q.get("eye") else (_cutout(sol, q, 420), (2 * int(max(12, 1.5 * d / scale)) + 1) * scale)
+        round_ = q.get("roundness")
+        out.append(dict(n=q["n"], src=src, x=round(q["x"] + .5, 2), y=round(q["y"] + .5, 2), w=round(span / scale, 2), r=round(d / span, 4), soft=round(info["star_width"] / span, 4) if d > 8 * (info.get("star_width") or 9e9) else 0, weak=q["n"] in weak, grade=q["grade"],
+                        name=known.rsplit(" (", 1)[0] if known else "", a=round(q["ra"], 6), d=round(q["dec"], 6), q=round(d / 120, 4), ra=ra, dec=dec,
+                        gal=f"{gal[i].l.deg:.3f}, {gal[i].b.deg:+.3f}", con=str(con[i]), size=size(d), light=q["light"] or "",
+                        half=f'{hw:.1f}"' + (f", {hw / st:.1f} times a star" if st else "") if hw else "", hw=round(hw / scale, 3) if hw else 0, ht=f'{hw:.1f}"' if hw else "",
+                        shape=", ".join(([("round" if round_ >= .7 else "fairly round" if round_ >= .5 else "uneven")] if round_ is not None else []) + (["brighter rim"] if q["shell"] else [])),
+                        star="one inside" if q["star_inside"] else "none seen inside",
+                        cat=known if known else f"inside {q['inside']}" if q["inside"] else "no, in the lists checked so far"))
+    data = json.dumps(dict(uid=str(uid), W=W, H=H, ai=bool(info.get("ai")), finds=out)).replace("</", "<\\/")
+    return f"""<script>(() => {{ const e = document.getElementById("ey{uid}"), m = document.getElementById("fd{uid}"), s = document.getElementById("fs{uid}"); if (!e || !m || !s) return; const D = {data}; D.picture = () => m.querySelector("image").getAttribute("href");
+const call = (n, a) => window.aletheiaBridge ? window.aletheiaBridge(n, a) : Promise.reject(), b = [...s.querySelectorAll("[data-v]")]; const show = (v) => {{ s.dataset.v = v; for (const x of b) x.setAttribute("aria-pressed", x.dataset.v === v); window.dispatchEvent(new Event("resize")); }};
+for (const x of b) {{ x.addEventListener("click", () => show(x.dataset.v)); x.addEventListener("keydown", (k) => {{ if (k.key === "Enter" || k.key === " ") {{ k.preventDefault(); k.stopPropagation(); show(x.dataset.v); }} }}); }}
+let n = 0; const go = () => {{ if (window.AletheiaEye) {{ try {{ window.AletheiaEye.mount(e, D, call); show("eye"); }} catch (x) {{ console.warn("Aletheia Eye", x); show("map"); }} }} else if (n++ < 40) setTimeout(go, 150); else show("map"); }}; go(); }})();</script>"""
+
+
+def _put(uid, n, what, value):
+    """Hands one result to Aletheia Eye; kept there when the view is not up yet."""
+    import json
+    a = json.dumps([str(uid), n, what, value]).replace("</", "<\\/")
+    return f"""<script>(() => {{ const a = {a}; let k = 0; const go = () => window.AletheiaEye ? window.AletheiaEye.put(...a) : k++ < 40 && setTimeout(go, 150); go(); }})();</script>"""
 
 
 CSS = """
@@ -682,8 +802,32 @@ CSS = """
 .fd-i i { font-style:normal; font-weight:600; margin-right:6px; } .gA { color:#7FF0E0; } .gB { color:#F0B45A; } .gC { color:#8A9098; } .fd-i em { display:block; font-style:normal; color:#A3A8AE; }
 .fd-i em.fd-see::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; background:#6B7178; } .fd-i em.fd-see[data-l=real]::before { background:#6FD98C; } .fd-i em.fd-see[data-l=one]::before { background:#A9DDB6; }
 .fd-i em.fd-see[data-l=star]::before, .fd-i em.fd-see[data-l=missing]::before { background:#F0B45A; } .fd-i em.fd-see[data-l=trace]::before { background:#CFD4DA; } .aletheia.ws.night .fd-i em.fd-see::before { background:#B2433E !important; }
+.fd .fd-aih { color:#CFD4DA; } .fd .fd-aih b { color:#6FD98C; font-weight:600; margin-right:4px; } .aletheia.ws.night .fd .fd-aih, .aletheia.ws.night .fd .fd-aih b { color:#E0605A; }
 .fd-i em.fd-aiw:empty { display:none; } .aletheia.ws .fd-l button.fd-i .fd-ai { flex:none; min-width:36px; text-align:right; font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; color:#8A9098; padding-right:4px; }
 .aletheia.ws .fd-l button.fd-i .fd-ai[data-l=high] { color:#6FD98C; } .aletheia.ws .fd-l button.fd-i .fd-ai[data-l=mid] { color:#F0B45A; } .aletheia.ws.night .fd-l button.fd-i .fd-ai { color:#E0605A; }
+/* ---- Aletheia Eye (Session 60): the finds side by side, and one find close up. Mona Sans and Monaspace Neon (GitHub, SIL OFL) ---- */
+.fd-sw { display:flex; align-items:center; gap:14px; margin-bottom:10px; } .fd-sw .fd-aih { margin:0; font:400 13px/1.4 "Mona Sans",var(--wui),sans-serif; color:#C9CED4; } .fd-sw:not([data-v=map]) + .ey + .fd { display:none; } .fd-sw[data-v=map] + .ey { display:none; } @media (min-width:1241px) { .fd-sw + .ey + .fd { height:calc(100vh - 268px); min-height:280px; } }
+.fd-seg { display:inline-flex; flex:none; padding:2px; border-radius:999px; background:#1A1D21; box-shadow:inset 0 0 0 1px #343A41; } .fd-seg span { padding:4px 13px; border-radius:999px; font:600 13px/1.4 "Mona Sans",var(--wui),sans-serif; color:#B4BAC1; cursor:pointer; user-select:none; white-space:nowrap; } .fd-seg [aria-pressed=true] { background:#E6E8EA; color:#14161A; }
+.aletheia .ey, .aletheia .ey *:not(canvas) { font-family:"Mona Sans",var(--wui),sans-serif !important; } .aletheia .ey .ey-pos b, .aletheia .ey dd.m, .aletheia .ey .ey-rule em { font-family:"Monaspace Neon","Aletheia Mono",monospace !important; }
+.ey { container-type:inline-size; color:#E8EAED; font-size:13px; line-height:1.45; } .ey [hidden] { display:none !important; } .ey h4, .ey h5 { margin:0; } .ey :focus-visible, .fd-seg :focus-visible { outline:2px solid #8FB8E8; outline-offset:2px; }
+.ey-gal { max-height:calc(100vh - 288px); min-height:280px; overflow:auto; padding:2px 4px 8px 2px; } .ey-gal h5 { margin:16px 0 8px; font-size:13px; font-weight:600; color:#A9AFB6; } .ey-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(206px,1fr)); gap:14px 12px; }
+.ey-card { cursor:pointer; border-radius:10px; min-width:0; transition:transform .16s cubic-bezier(.23,1,.32,1); } .ey-card:active { transform:scale(.985); } .ey-two { display:grid; grid-template-columns:1fr 1fr; border-radius:10px; overflow:hidden; background:#08090A; box-shadow:0 0 0 1px #262B30; transition:box-shadow .16s; } .ey-card:hover .ey-two { box-shadow:0 0 0 1px #7E868F; }
+.ey-two span { display:block; overflow:hidden; aspect-ratio:1; min-width:0; } .ey-two img { width:100%; height:100%; object-fit:cover; display:block; transform:scale(1.35); } .ey-two { isolation:isolate; } .aletheia .ey .ey-two canvas { width:100% !important; height:100% !important; display:block; min-width:0; background:#08090A; } .ey-two.one { grid-template-columns:1fr; } .aletheia .ey .ey-two.one canvas { display:none; }
+.ey-t { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-top:7px; } .ey-t b { font-size:14px; font-weight:650; font-stretch:108%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .ey-s { font-size:20px; line-height:1; font-weight:700; font-stretch:112%; font-variant-numeric:tabular-nums; min-width:22px; text-align:right; }
+.ey-s.wait::before, .ey-look::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:#7FF0E0; animation:eyWait 1.3s ease-in-out infinite; } .ey-look::before { margin-right:8px; } @keyframes eyWait { 50% { opacity:.25; transform:scale(.7); } }
+.ey-m, .ey-w { font-size:12px; color:#A9AFB6; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .ey-w { color:#D2D6DB; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; white-space:normal; }
+.ey-bar { display:flex; align-items:center; gap:8px; margin-bottom:8px; } .ey-bar h4 { flex:1 1 auto; min-width:0; margin-left:4px; font-size:18px; line-height:1.25 !important; font-weight:650; font-stretch:110%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ey-b { flex:none; padding:4px 12px; border-radius:999px; font-size:13px; font-weight:550; color:#E8EAED; background:#1D2125; box-shadow:inset 0 0 0 1px #3A4047; cursor:pointer; user-select:none; white-space:nowrap; } .ey-b:hover { background:#2A2F35; } .ey-b.go { background:#E6E8EA; color:#14161A; box-shadow:none; } .ey-b.go:hover { background:#fff; }
+.ey-view { display:grid; grid-template-columns:1fr 1fr; height:clamp(190px,calc(100vh - 490px),560px); border-radius:10px; overflow:hidden; background:#08090A; } .ey-view.one { grid-template-columns:1fr; } .ey-view.one .ey-hb { display:none; } .ey-hb { position:relative; min-width:0; min-height:0; } .ey-hb em { position:absolute; left:0; right:0; bottom:8px; text-align:center; font-style:normal; font-size:12px; color:#A9AFB6; pointer-events:none; } .fd-sw:has(+ .ey.open) { display:none; } .ey-pic { position:relative; min-width:0; overflow:hidden; } .aletheia .ey .ey-pic > canvas, .aletheia .ey .ey-mt { width:100% !important; height:100% !important; display:block; min-width:0; } .ey-mt { cursor:grab; touch-action:pan-y; } .ey-mt:active { cursor:grabbing; }
+.ey-pic svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; } .ey-pic path { fill:none; stroke:#fff; stroke-width:.8; opacity:.26; stroke-dasharray:1; stroke-dashoffset:1; animation:eyRing .85s ease-in-out forwards; } .ey-pic path.in { stroke-width:1.5; opacity:.95; transition:stroke .5s; } @keyframes eyRing { to { stroke-dashoffset:0; } }
+.ey-rule { position:absolute; left:50%; bottom:26px; height:6px; transform:translateX(-50%); box-sizing:border-box; border:1.3px solid transparent; border-top:0; transition:width .6s cubic-bezier(.23,1,.32,1); } .ey-rule:not(:empty) { border-color:#fff; } .ey-rule em { position:absolute; left:50%; top:7px; transform:translateX(-50%); font-style:normal; font-size:12px; color:#fff; text-shadow:0 0 4px #000,0 1px 3px #000; }
+.ey-info { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) minmax(0,1.2fr); gap:20px; margin-top:12px; } .ey-info h5 { display:flex; align-items:center; gap:10px; min-height:22px; font-size:13px; font-weight:600; color:#A9AFB6; margin-bottom:6px; } .ey-pos { display:grid; grid-template-columns:auto 1fr; gap:1px 10px; align-items:baseline; margin-bottom:8px; } .ey-pos i { font-style:normal; font-size:12px; color:#A9AFB6; } .ey-pos b { font-size:15px; font-weight:500; letter-spacing:-.01em; white-space:nowrap; user-select:text; } .ey-b.copy { padding:1px 9px; font-size:12px; }
+.ey dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:2px 10px; margin:0; font-size:12px; line-height:1.4; } .aletheia .ey dt { color:#A9AFB6; font-weight:400; white-space:nowrap; margin:0; line-height:1.45; } .aletheia .ey dd { margin:0; color:#E8EAED; line-height:1.45; } .ey dd.m { white-space:nowrap; letter-spacing:-.02em; }
+.aletheia .ey dd:not(.m) { overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; } @media (min-width:1241px) { .ey-info { max-height:216px; overflow:auto; } }
+.ey-score { display:flex; align-items:center; gap:12px; margin-bottom:8px; } .ey-score > b { font-size:44px; line-height:.95; font-weight:700; font-stretch:112%; letter-spacing:-.02em; font-variant-numeric:tabular-nums; } .ey-score strong { display:block; font-size:14px; line-height:1.3; font-weight:650; } .ey-score span { font-size:12px; color:#A9AFB6; }
+.ey-sh { display:flex; gap:2px; height:6px; } .ey-sh u { display:block; border-radius:3px; transition:width .9s cubic-bezier(.23,1,.32,1); } .ey-lg { display:flex; flex-wrap:wrap; gap:2px 12px; margin:7px 0 6px; font-size:12px; color:#C9CED4; } .ey-lg i { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; } .ey-lg b { font-weight:650; font-variant-numeric:tabular-nums; } .ey ul { margin:0; padding-left:16px; font-size:12px; color:#D2D6DB; list-style:disc; } .ey p { margin:0; }
+@container (max-width:580px) { .ey-info { grid-template-columns:1fr 1fr; } } @container (max-width:430px) { .ey-info { grid-template-columns:1fr; } .ey-view { grid-template-columns:1fr; grid-template-rows:1fr 1fr; height:460px; } .ey-bar { flex-wrap:wrap; } .ey-bar h4 { flex-basis:60%; } } @media (max-width:900px) { .ey-gal { max-height:none; } .fd-sw { flex-wrap:wrap; } } @media (prefers-reduced-motion:reduce) { .ey-pic path { animation:none; stroke-dashoffset:0; } .ey-s.wait::before, .ey-look::before { animation:none; } .ey-sh u { transition:none; } }
+.aletheia.ws.night .ey img, .aletheia.ws.night .ey canvas { filter:grayscale(1) sepia(1) saturate(6) hue-rotate(-50deg) brightness(.55); } .aletheia.ws.night .ey, .aletheia.ws.night .ey *, .aletheia.ws.night .fd-sw * { color:#D9534D !important; } .aletheia.ws.night .ey path { stroke:#D9534D !important; } .aletheia.ws.night .ey u, .aletheia.ws.night .ey i { filter:grayscale(1) sepia(1) saturate(6) hue-rotate(-50deg) brightness(.6); } .aletheia.ws.night .ey-b, .aletheia.ws.night .fd-seg [aria-pressed=true] { background:#3A1513; }
 .aletheia.ws.night .fd image { filter:grayscale(1) sepia(1) saturate(6) hue-rotate(-50deg) brightness(.55); } .aletheia.ws.night .fd-i img { filter:grayscale(1) sepia(1) saturate(6) hue-rotate(-50deg) brightness(.55); }
 .aletheia.ws.night .fd, .aletheia.ws.night .fd * { color:#D9534D !important; } .aletheia.ws.night .fd-r circle:nth-child(2) { stroke:#D9534D; } .aletheia.ws.night .fd-r text { fill:#D9534D; } .aletheia.ws.night .fd-t select { background:#1F0909; }
 """
@@ -696,7 +840,7 @@ def seen_script(uid, q):
     say = {"seen": "seen", "star": "a star", "trace": "faint trace", "missing": "missing", "none": "not seen", "no data": "not covered", "no answer": "no answer"}
     tip = "\n".join(f"{r['name']}: {say.get(r['result'], r['result'])}" + (f" ({r['sigma']:g})" if r.get("sigma") is not None else "") for r in s["rows"] if r.get("name"))
     a = json.dumps([str(uid), str(q["n"]), s["words"], s["level"], tip]).replace("</", "<\\/")
-    return f"""<script>(() => {{ const [u, n, w, l, t] = {a}; const e = document.querySelector("#fd" + u + ' .fd-i[data-n="' + n + '"] .fd-see'); if (e) {{ e.textContent = w; e.dataset.l = l; e.title = t; }} }})();</script>"""
+    return f"""<script>(() => {{ const [u, n, w, l, t] = {a}; const e = document.querySelector("#fd" + u + ' .fd-i[data-n="' + n + '"] .fd-see'); if (e) {{ e.textContent = w; e.dataset.l = l; e.title = t; }} }})();</script>""" + _put(uid, q["n"], "seen", s["words"])
 
 
 def ai_script(uid, q):
@@ -712,13 +856,31 @@ def ai_script(uid, q):
     line = v["words"].split(", ")[0] if s is None else v["words"]      # short in the row; the reasons show on pointing at it
     a = json.dumps([str(uid), str(q["n"]), "\u2013" if s is None else str(s), lev, line, tip]).replace("</", "<\\/")
     return f"""<script>(() => {{ const [u, n, s, l, w, t] = {a}; const b = document.querySelector("#fd" + u + ' .fd-i[data-n="' + n + '"]'); if (!b) return; const e = b.querySelector(".fd-ai"), m = b.querySelector(".fd-aiw");
-if (e) {{ e.textContent = s; e.dataset.l = l; e.title = t; }} if (m) {{ m.textContent = w; m.title = t; }} }})();</script>"""
+if (e) {{ e.textContent = s; e.dataset.l = l; e.title = t; }} if (m) {{ m.textContent = w; m.title = t; }} }})();</script>""" + _put(uid, q["n"], "ai", dict(score=s, words=(lambda t: t[0].upper() + t[1:])(v["words"].removeprefix("AI: ")), why=v["why"], shares=v.get("shares")))
 
 
-def order_script(uid, numbers):
-    """The rows of the list in the AI judge's order; every find keeps its number and stays in the list."""
+def ai_line(info, n):
+    """One line that always says what the AI judge is doing, also when there is nothing for it to do."""
+    if not info.get("ai"):
+        return ""
+    t = f"looking at {n} find{'s' if n != 1 else ''}..." if n else "nothing to judge, because no round glow was found in this picture"
+    return f"<p class='fd-aih'><b>Aletheia Eye</b> <span>{t}</span></p>"
+
+
+def ai_summary(finds):
+    """What the AI judge found, in one line."""
+    s = [q["ai"]["score"] for q in finds if q.get("ai")]
+    told = [v for v in s if v is not None]
+    if not told:
+        return f"looked at {len(s)}, no opinion on any: the surveys show nothing clear there, or the size is outside 6 to 75 arcsec"
+    return f"looked at {len(s)}: {sum(v >= 60 for v in told)} like a nebula, {sum(35 <= v < 60 for v in told)} not sure, {sum(v < 35 for v in told)} unlikely, {len(s) - len(told)} no opinion"
+
+
+def order_script(uid, numbers, line=""):
+    """The rows of the list in the AI judge's order; every find keeps its number and stays in the list. line: the summary."""
     import json
-    return f"""<script>(() => {{ const l = document.querySelector("#fd{uid} .fd-l"); if (!l) return; const first = l.querySelector(".fd-i.weak"); for (const n of {json.dumps([str(n) for n in numbers])}) {{ const b = l.querySelector('.fd-i[data-n="' + n + '"]'); if (b && !b.classList.contains("weak")) l.insertBefore(b, first); }} }})();</script>"""
+    return f"""<script>(() => {{ const l = document.querySelector("#fd{uid} .fd-l"); if (!l) return; for (const h of document.querySelectorAll("#fd{uid} .fd-aih span, #fs{uid} .fd-aih span")) if ({json.dumps(line)}) h.textContent = {json.dumps(line)};
+const first = l.querySelector(".fd-i.weak"); for (const n of {json.dumps([str(n) for n in numbers])}) {{ const b = l.querySelector('.fd-i[data-n="' + n + '"]'); if (b) l.insertBefore(b, b.classList.contains("weak") ? null : first); }} }})();</script>""" + _put(uid, "order", "order", [int(n) for n in numbers])
 
 
 def main(argv):
