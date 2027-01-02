@@ -8,10 +8,13 @@ How one survey is judged (judge; measured on 2 Jan 2027: 11 of 11 known nebulae 
   * sharp points of light (stars) are taken out with an opening a little wider than the survey's own star image;
   * the light inside the find's circle is compared with a ring round it, and the same is done at every other place of the
     cutout: the find has to stand out from what the survey shows by chance anywhere nearby;
+  * nebula or knot of stars? A wide-field picture blends a few stars into a round glow. In a sharp survey the light of a
+    nebula is spread over the circle, that of stars sits in points (spread; Session 56: real nebulae against the brightest
+    star knots of 26 Milky Way fields). DSS2, SHS and Pan-STARRS r cannot tell the two apart below about 1 arcmin, so
+    their light alone is never given as proof for a small find;
   * "missing" is only said when the survey demonstrably shows the OTHER glows of your picture near this find at the strength
     your picture predicts, and this one not. Otherwise a glow that is not seen means nothing: the survey may be too shallow.
-Nothing is ever hidden or downgraded because of this check. Light that falls off steeply from the middle is a star and its
-halo, and is told as such.
+Nothing is ever hidden or downgraded because of this check.
 """
 import numpy as np
 
@@ -34,7 +37,9 @@ SURVEYS = [
 CREDIT = ("NSNS: Northern Sky Narrowband Survey, Stefan Ziegenbalg (simg.de), CC BY-NC-SA 4.0. IPHAS, VPHAS+ (ESO), SHS (AAO/UKST), "
           "Pan-STARRS1, DECaPS2, DESI Legacy Surveys, DSS2 (STScI). Images through CDS hips2fits.")
 SEEN, TRACE = 5.0, 3.0            # times the chance scatter of the same measurement nearby
-STEEP = 3.0                       # inner light / outer light: 44 cutouts of known nebulae 0.2 to 2.5, star halos mostly above 3 (2 Jan 2027)
+SPREAD = .20                      # part of the light that is left when everything narrower than .4 of the find is taken away: stars below, nebulae above
+TELLS = {"iphas_ha", "vphas_ha", "ps_g", "decaps_g", "legacy_g", "nsns_oiii", "nsns_ha"}      # surveys that tell stars from a small nebula
+WIDE = 60.0                       # arcsec: from this size on every survey tells them apart
 NSNS_SURE = 150.0                 # arcsec: NSNS takes stars out and loses small bright nebulae with them (M 57): no "missing" below this
 SMALLEST = 3.0                    # a find must be this many star images wide in a survey
 BUDGET_S = 150
@@ -49,8 +54,8 @@ def lines_of(light):
 def choose(q, covering=None):
     """The surveys to ask for one find. covering: the HiPS that have data in this field, None when not known."""
     want = lines_of(q.get("light"))
-    small = q["diameter_arcsec"] < 40                          # a sharp blue-green picture tells stars best
-    out = [s for s in SURVEYS if (s[5] in want or (small and s[0] in ("ps_g", "decaps_g"))) and q["diameter_arcsec"] >= SMALLEST * s[4] and (covering is None or s[3] in covering)]
+    small = q["diameter_arcsec"] < WIDE                        # the sharp surveys tell stars best, whatever the colour
+    out = [s for s in SURVEYS if (s[5] in want or (small and s[0] in ("ps_g", "decaps_g", "iphas_ha", "vphas_ha"))) and q["diameter_arcsec"] >= SMALLEST * s[4] and (covering is None or s[3] in covering)]
     return [s for s in out if not (s[0] == "legacy_g" and any(t[0] == "decaps_g" for t in out))]
 
 
@@ -79,6 +84,35 @@ def without_stars(a, star_px):
     out = np.where(star, op + med, b)
     out[bad] = np.nan
     return out, star
+
+
+def spread(a, far, r, off):
+    """(part, extra). part: how much of the light inside the find's circle is spread out and not in points (0 stars only,
+    1 a smooth glow). extra: the light between the points, above what stars of that brightness leave around them elsewhere
+    in this cutout, in times its chance scatter: a faint shell with stars in front of it has some, a knot of stars has not."""
+    from scipy import ndimage
+    b = np.where(np.isfinite(a), a, np.nanmedian(a))
+    b = ndimage.gaussian_filter(b, .5)
+    k = max(1.5, .4 * r)
+    m = int(np.ceil(k))
+    y, x = np.mgrid[-m:m + 1, -m:m + 1]
+    o = ndimage.grey_opening(b, footprint=np.hypot(x, y) <= k)
+    wide, pts = glow_map(o, r), glow_map(b - o, r)
+    c = int(round((a.shape[0] - 1) / 2))
+    w, p = float(wide[c, c]), float(pts[c, c])
+    q = far / r
+    sky = np.nanmedian(b[(q > 1.5) & (q < 2.3)])
+    total = float(b[q <= 1].mean() - sky)
+    part = float(o[q <= 1].mean() - sky) / total if total > 0 else 1.0
+    use = off & np.isfinite(wide) & np.isfinite(pts)
+    W, P = wide[use], pts[use]
+    bright = P > max(np.percentile(P, 97), 1e-12)               # the brightest stars of the neighbourhood: how much halo do they leave?
+    leak = float(np.percentile(W[bright] / P[bright], 80)) if bright.sum() > 20 else .1
+    s = 1.4826 * float(np.median(np.abs(W - np.median(W)))) + 1e-12
+    extra = (w - np.median(W) - 1.5 * max(leak, .03) * max(p, 0)) / s
+    if p > 3 * np.percentile(P, 99.5) and part < SPREAD:       # nothing as bright nearby to compare with: no claim
+        extra = 0.0
+    return part, float(extra)
 
 
 def glow_map(a, r, part=.7):
@@ -126,13 +160,11 @@ def judge(survey, mine, fov_arcmin, diameter_arcsec, star_arcsec, mine_star_arcs
     place = float((ref < here).mean())                         # how much of the neighbourhood is fainter
     if z >= TRACE and place > .96:
         full = z >= SEEN and place > .985
-        q = far / r
-        sky = np.nanmedian(a[(q > 1.5) & (q < 2.3)])
-        inner, outer = (float(np.nanmedian(a[(q >= lo) & (q < hi)]) - sky) for lo, hi in ((.25, .45), (.75, 1.0)))
-        steep = inner / outer if outer > 0 else (99.0 if inner > 0 else 0.0)
-        if full and steep > STEEP and diameter_arcsec >= 8 * star_arcsec:      # a tiny nebula is steep in a blurred survey too
-            return dict(result="star", sigma=round(z, 1), steep=round(min(steep, 99.0), 1))
-        return dict(result="seen" if full else "trace", sigma=round(z, 1), steep=round(min(steep, 99.0), 1))
+        part, extra = spread(a, far, r, off)
+        part = round(float(np.clip(part, 0, 1)), 2)
+        if part < SPREAD and extra < SEEN and diameter_arcsec >= 8 * star_arcsec:      # a tiny nebula looks like a point in a blurred survey
+            return dict(result="star", sigma=round(z, 1), spread=part)
+        return dict(result="seen" if full else "trace", sigma=round(z, 1), spread=part)
     if mine is not None and can_miss:
         m = np.asarray(mine, float)
         if np.isfinite(m[far < 2.3 * r]).mean() > .95:
@@ -158,21 +190,27 @@ def judge(survey, mine, fov_arcmin, diameter_arcsec, star_arcsec, mine_star_arcs
     return dict(result="none", sigma=round(z, 1))
 
 
-def verdict(rows):
-    """(words, level) for one find. level: real, one, trace, missing, open."""
+def verdict(rows, diameter_arcsec=WIDE):
+    """(words, level) for one find. level: real, one, star, trace, missing, open."""
     got = {k: [r for r in rows if r["result"] == k] for k in ("seen", "star", "trace", "missing", "none")}
+    tells = (lambda r: True) if diameter_arcsec >= WIDE else (lambda r: r["key"] in TELLS)
     fam = []
-    for r in sorted(got["seen"], key=lambda r: -(r["sigma"] or 0)):
+    for r in sorted(got["seen"], key=lambda r: (not tells(r), -(r["sigma"] or 0))):
         if r["family"] not in [f["family"] for f in fam]:
             fam.append(r)
     names = " and ".join(r["name"] for r in fam[:2])
-    if got["star"]:
-        made = [r["name"] for r in got["seen"] if r["key"].endswith("_ha") or r["key"].endswith("_oiii")]
-        return f"A bright star sits here in {got['star'][0]['name']}: the glow may be its halo" + (f", but {made[0]} shows light too" if made else ""), "star"
-    if len(fam) >= 2:
+    sure, stars = [r for r in got["seen"] if tells(r)], [r for r in got["star"] if tells(r)]
+    line = [r for r in sure if r["key"].endswith(("_ha", "_oiii"))]
+    if stars and line:
+        return f"Glow in {line[0]['name']}, but stars sit here too in {stars[0]['name']}: look at it closely", "one"
+    if stars or (got["star"] and not sure):
+        return f"Only stars here in {(stars or got['star'])[0]['name']}: your picture may have blended them into a glow", "star"
+    if sure and len(fam) >= 2:
         return f"Seen in {len(fam)} other surveys: {names}" + (" and more" if len(fam) > 2 else ""), "real"
-    if fam:
+    if sure:
         return f"Seen in another survey: {names}", "one"
+    if fam:
+        return f"Light in {names}, too blurred to tell a small nebula from stars", "trace"
     if got["missing"]:
         return f"Not in {got['missing'][0]['name']}, which does show other glows of your picture nearby: may be a reflection or an editing mark", "missing"
     if got["trace"]:
@@ -268,7 +306,7 @@ def check_all(finds, sol, star_arcsec, covering=None, fetcher=None, going=None, 
 def _finish(q, done):
     order = [s[0] for s in SURVEYS]
     rows = sorted(q.pop("_rows", []), key=lambda r: order.index(r["key"]) if r["key"] in order else 99)
-    words, level = verdict(rows)
+    words, level = verdict(rows, q["diameter_arcsec"])
     q["seen"] = dict(words=words, level=level, rows=rows)
     if done:
         done(q)

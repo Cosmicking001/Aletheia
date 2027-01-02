@@ -78,7 +78,7 @@ check(se.verdict([R("A", "seen"), R("B", "seen")])[1] == "real" and se.verdict([
 check(se.verdict([R("A", "none")])[1] == "open" and "shallow" in se.verdict([R("A", "none")])[0], "not seen is no verdict")
 check("did not answer" in se.verdict([R("A", "no answer")])[0], "no answer is told as such")
 q = dict(n=1, ra=10.0, dec=5.0, diameter_arcsec=40.0, light="[O III]", rgb=[1, 2, 3])
-check({s[0] for s in se.choose(q)} == {"nsns_oiii", "ps_g", "decaps_g", "dss2_blue"}, "an [O III] glow is looked for in [O III] and blue-green filters")
+check({s[0] for s in se.choose(q)} == {"nsns_oiii", "ps_g", "decaps_g", "dss2_blue", "iphas_ha", "vphas_ha"}, "an [O III] glow is looked for in [O III] and blue-green filters")
 check("nsns_oiii" not in [s[0] for s in se.choose(dict(q, diameter_arcsec=20.0))], "a 20 arcsec find is too small for NSNS")
 
 
@@ -90,10 +90,21 @@ seen = []
 se.check_all([dict(q, n=i) for i in range(5)], None, 3.0, fetcher=broken, done=lambda w: seen.append(w["seen"]["level"]))
 check(seen == ["open"] * 5, "surveys that do not answer leave every find with an honest word")
 yy, xx = np.mgrid[:200, :200]
-halo = 4000 / (1 + (np.hypot(xx - 99.5, yy - 99.5) / 4) ** 2) + np.random.default_rng(1).normal(0, 2, (200, 200))
+rng = np.random.default_rng(1)
+halo = 40000 / (1 + (np.hypot(xx - 99.5, yy - 99.5) / .6) ** 2) ** 1.5 + rng.normal(0, 2, (200, 200))
 check(se.judge(halo, None, 14 * 40 / 60, 40.0, 1.4)["result"] == "star", "a bright star with its halo is told as a star")
+knot = sum(f * np.exp(-((xx - 99.5 - x) ** 2 + (yy - 99.5 - y) ** 2) / 2 / 1.0 ** 2) for x, y, f in ((3, 2, 9000), (-4, -3, 3000), (1, -5, 2000), (-5, 4, 1500))) + rng.normal(0, 2, (200, 200))
+check(se.judge(knot, None, 14 * 21 / 60, 21.0, 1.4)["result"] == "star", "a tight knot of stars is told as stars")
+neb = 300 * (np.hypot(xx - 99.5, (yy - 99.5) * 1.2) < 6) * (1 + .5 * np.sin(xx)) + rng.normal(0, 2, (200, 200))
+check(se.judge(ndimage.gaussian_filter(neb, .6), None, 14 * 21 / 60, 21.0, 1.2)["result"] == "seen", "a small bright nebula with sharp edges is not called a star")
 dot = 300 * np.exp(-(np.hypot(xx - 99.5, yy - 99.5) / 5.5) ** 2 / 2) + np.random.default_rng(1).normal(0, 2, (200, 200))
 check(se.judge(dot, None, 14 * 12 / 60, 12.0, 3.0)["result"] == "seen", "a tiny nebula in a blurred survey is not called a star")
-check(se.verdict([dict(R("A", "star"), key="ps_g"), dict(R("B", "seen"), key="dss2_red")])[1] == "star", "a star in one survey is said before anything else")
+S = lambda key, res, s=50: dict(key=key, name=key, family=key.split("_")[0], result=res, sigma=s)
+v = lambda d, *rows: se.verdict(list(rows), d)[1]
+check(v(21, S("ps_g", "star"), S("dss2_blue", "seen")) == "star", "DSS2 does not outvote a sharp survey that shows stars")
+check(v(21, S("dss2_blue", "seen"), S("ps_r", "seen")) == "trace", "blurred surveys alone are no proof for a small find")
+check(v(21, S("iphas_ha", "seen"), S("dss2_red", "seen")) == "real", "a sharp survey and DSS2 together are")
+check(v(21, S("iphas_ha", "seen"), S("ps_g", "star"), S("dss2_red", "seen")) == "one", "glow in H-alpha with stars in it: look closely")
+check(v(90, S("dss2_red", "seen"), S("ps_r", "seen")) == "real", "large finds: every survey counts")
 print("PASSED" if not fails else f"{len(fails)} FAILED")
 sys.exit(bool(fails))
