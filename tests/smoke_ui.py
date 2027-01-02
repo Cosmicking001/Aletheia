@@ -141,6 +141,11 @@ async def main():
                 await pg.wait_for_timeout(300)
                 await pg.locator(".fd-i:visible").first.hover()
                 await pg.wait_for_timeout(400)
+                try:      # Session 55: every find is looked for in other surveys
+                    await pg.wait_for_function("document.querySelector('.fd-see') && !document.querySelector('.fd-see[data-l=wait]')", timeout=180000)
+                    check(True, "finds looked for in other surveys: " + str(await pg.evaluate("document.querySelector('.fd-see').textContent")))
+                except Exception:
+                    check(False, "finds looked for in other surveys")
                 z = await pg.evaluate("(() => { const z = document.querySelector('.fd-z'); return [z.classList.contains('show'), z.innerText, z.querySelector('img').naturalWidth]; })()")
                 check(z[0] and "RA " in z[1] and "Dec " in z[1] and z[2] > 100, f"pointing at a find shows the lens ({' '.join(z[1].split())})")
                 await pg.locator(".ws-sec-record").first.click()      # Session 54: the discovery record

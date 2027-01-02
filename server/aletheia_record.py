@@ -21,7 +21,7 @@ from pathlib import Path
 
 import verify_record as vr
 
-VERSION = "Session 54"
+VERSION = "Session 55"
 SOURCE = "https://github.com/Cosmicking001/Aletheia"
 LOCK = threading.RLock()
 JUDGE = {"promising": "Promising candidate", "known": "Known object", "false": "False alarm", "unsure": "Unsure"}
@@ -194,6 +194,20 @@ def record_check(base, run, n, fact):
     return append(base, "check", run=run, find=n, **fact)
 
 
+def record_surveys(base, run, finds):
+    """What other telescopes show at the finds of one search: one entry for all of them, and only when something is new."""
+    with LOCK:
+        s = state(base)
+        new = []
+        for q in finds:
+            f = s["finds"].get(s["same"].get((run, q["n"])))
+            last = f["surveys"][-1] if f and f["surveys"] else None
+            if last is None or last["words"] != q["seen"]["words"]:
+                new.append(dict(n=q["n"], words=q["seen"]["words"], level=q["seen"]["level"],
+                                surveys=[{k: r.get(k) for k in ("name", "result", "sigma", "steep", "expected") if r.get(k) is not None} for r in q["seen"]["rows"]]))
+        return append(base, "surveys", run=run, finds=new) if new else None
+
+
 def record_mark(base, run, n, judgement):
     if judgement not in JUDGE:
         raise ValueError("unknown judgement")
@@ -221,9 +235,13 @@ def state(base):
                     twin["again"].append(dict(q, entry=e, id=rid(*key)))
                     same[key] = (twin["run"], twin["n"])
                     continue
-                finds[key] = dict(q, run=e["run"], id=rid(*key), entry=e, checks=[], marks=[], again=[])
+                finds[key] = dict(q, run=e["run"], id=rid(*key), entry=e, checks=[], marks=[], again=[], surveys=[])
                 same[key] = key
                 here.append(finds[key])
+        elif e["kind"] == "surveys":
+            for q in e["finds"]:
+                if (e["run"], q["n"]) in same:
+                    finds[same[(e["run"], q["n"])]]["surveys"].append(dict(q, utc=e["utc"]))
         elif (e.get("run"), e.get("find")) in same:
             finds[same[(e["run"], e["find"])]]["checks" if e["kind"] == "check" else "marks"].append(e)
     good = [f for f in finds.values() if f["grade"] in "AB"]
@@ -281,7 +299,7 @@ def view_html(base, uid, here=None, everything=False):
         mark = f["marks"][-1]["judgement"] if f["marks"] else ""
         opts = "".join(f"<option value='{k}'{' selected' if k == mark else ''}>{v}</option>" for k, v in (("", "Not judged"),) + tuple(JUDGE.items()))
         return (f"<tr><td><b>{f['id']}</b><span>{when(f['entry']['utc'])[:-4]}</span></td><td><b class='g{f['grade']}'>{f['grade']}</b><span>{size_words(f['diameter_arcsec'])}</span></td>"
-                f"<td class='m'>{ra}<span class='m'>{dec}</span></td><td class='w'><i class='l-{lev}'></i>{e_(words)}<span class='fn' title='{html.escape(f["entry"]["picture"]["name"], quote=True)}'>{e_(f['entry']['picture']['name'])}</span></td>"
+                f"<td class='m'>{ra}<span class='m'>{dec}</span></td><td class='w'><i class='l-{lev}'></i>{e_(words)}{"<span>" + e_(f["surveys"][-1]["words"]) + "</span>" if f["surveys"] else ""}<span class='fn' title='{html.escape(f["entry"]["picture"]["name"], quote=True)}'>{e_(f['entry']['picture']['name'])}</span></td>"
                 f"<td><select data-r='{f['run']}' data-n='{f['n']}' aria-label='Your judgement of {f['id']}'>{opts}</select></td>"
                 f"<td><button class='rd-p' data-r='{f['run']}' data-n='{f['n']}'>PDF</button></td></tr>")
     body = "".join(row(f) for f in scope)
@@ -342,6 +360,10 @@ def history(f):
         b = c.get("best_star")
         t += f" Stars considered as central star: {c['central_stars']}" + (f"; foremost {b['source']}, {b['sep_arcsec']:.1f}\" from the centre" if b and b.get("sep_arcsec") is not None else "") + "."
         out.append((c["utc"], t.replace("..", ".")))
+    say = {"seen": "seen", "star": "a star", "trace": "faint trace", "missing": "missing", "none": "not seen", "no data": "no data there", "no answer": "no answer"}
+    for v in f["surveys"]:
+        each = "; ".join(f"{r['name']} {say.get(r['result'], r['result'])}" + (f" ({r['sigma']:g} sigma)" if r.get("sigma") is not None else "") for r in v["surveys"] if r.get("name"))
+        out.append((v["utc"], f"Looked for in other surveys: {v['words']}." + (f" {each}." if each else "")))
     for a in f["again"]:
         out.append((a["entry"]["utc"], f"Found again by the automatic search ({a['entry']['software']['version']}, as {a['id']}), grade {a['grade']}."))
     for m in f["marks"]:
@@ -448,6 +470,7 @@ def pdf(base, run, n, out_dir):
         line("Shape", ", ".join([t for t, v in (("brighter rim", f["shell"]), ("star near the middle", f["star_inside"])) if v]) or "no rim or central star stood out")
         head("Status")
         line("Catalogues", words)
+        line("Other telescopes", f["surveys"][-1]["words"] if f["surveys"] else "not looked at yet")
         line("Judgement", f"{JUDGE[mark['judgement']]} ({when(mark['utc'])})" if mark else "not judged yet")
         head("History")
         for t, w in history(f):
@@ -458,6 +481,9 @@ def pdf(base, run, n, out_dir):
             line("Credit", e["picture"]["credit"])
         line("SHA-256", e["picture"]["sha256"], True)
         line("Field", f"{sol['width_arcmin']:.1f}' x {sol['height_arcmin']:.1f}', plate solution: {sol['method']}")
+        if f["surveys"]:
+            import aletheia_seen
+            line("Survey credits", aletheia_seen.CREDIT)
         head("The program")
         line("Version", f"Aletheia {sw['version']}, {sw['source']}")
         line("Code SHA-256", sw["code"], True)
@@ -497,7 +523,7 @@ Pictures belong to their photographers, named in the "credit" column. Ask them b
 def write_csv(s, path):
     import aletheia_shells as sh
     cols = ("id", "found_utc", "picture", "credit", "ra_deg", "dec_deg", "ra_hms", "dec_dms", "diameter_arcsec", "light", "grade", "score", "snr",
-            "roundness", "matched_in_field", "last_check_utc", "last_check", "online_catalogues_answered", "cautions", "judgement", "times_found", "picture_sha256", "code_sha256", "entry_sha256")
+            "roundness", "matched_in_field", "last_check_utc", "last_check", "online_catalogues_answered", "cautions", "other_surveys", "judgement", "times_found", "picture_sha256", "code_sha256", "entry_sha256")
     safe = lambda v: "'" + v if isinstance(v, str) and v[:1] in ("=", "@") else v       # a name that a spreadsheet would run as a formula
     with open(path, "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh)
@@ -507,7 +533,7 @@ def write_csv(s, path):
             ra, dec = sh._hms(f["ra"], f["dec"])
             w.writerow([safe(v) for v in (f["id"], e["utc"], e["picture"]["name"], e["picture"].get("credit", ""), f"{f['ra']:.6f}", f"{f['dec']:.6f}", ra, dec,
                                           f["diameter_arcsec"], f["light"], f["grade"], f["score"], f["snr"], f["roundness"], f.get("known") or (f"inside {f['inside']}" if f.get("inside") else ""),
-                                          c["utc"] if c else "", f"{c['words']}. {c['line']}" if c else "", ("yes" if c["online"] else "no") if c else "", "; ".join(c["concerns"]) if c else "",
+                                          c["utc"] if c else "", f"{c['words']}. {c['line']}" if c else "", ("yes" if c["online"] else "no") if c else "", "; ".join(c["concerns"]) if c else "", f["surveys"][-1]["words"] if f["surveys"] else "",
                                           JUDGE[f["marks"][-1]["judgement"]] if f["marks"] else "", 1 + len(f["again"]), e["picture"]["sha256"], e["software"]["code"], e["hash"])])
 
 

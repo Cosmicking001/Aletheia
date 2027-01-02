@@ -49,6 +49,10 @@ REGISTRY = [
     ("vphas_r", "VPHAS+ r", "H-alpha", "grey", ["CDS/P/VPHAS/DR4/r"], "*VPHAS*", ["/r"], "VPHAS+ (ESO)"),
     ("shs_ha", "SHS H-alpha", "H-alpha", "grey", ["CDS/P/SHS"], "*SHS*", ["ha", "shs"], "SHS (AAO/UKST)"),
     ("shs_sr", "SHS SR", "H-alpha", "grey", [], "*SHS*", ["sr"], "SHS (AAO/UKST)"),
+    # Session 55: Northern Sky Narrowband Survey (north of Dec -16), stars already taken out, about 10" sharp
+    ("nsns_oiii", "NSNS [O III]", "H-alpha", "grey", ["simg.de/P/NSNS/DR0_2/oiii"], "*NSNS*", ["dr0_2/oiii"], "NSNS (S. Ziegenbalg, simg.de, CC BY-NC-SA 4.0)"),
+    ("nsns_ha", "NSNS H-alpha", "H-alpha", "grey", ["simg.de/P/NSNS/DR0_2/halpha"], "*NSNS*", ["dr0_2/halpha"], "NSNS (S. Ziegenbalg, simg.de, CC BY-NC-SA 4.0)"),
+    ("nsns_sii", "NSNS [S II]", "H-alpha", "grey", ["simg.de/P/NSNS/DR0_2/sii"], "*NSNS*", ["dr0_2/sii"], "NSNS (S. Ziegenbalg, simg.de, CC BY-NC-SA 4.0)"),
     ("shassa", "SHASSA H-alpha", "H-alpha", "grey", ["CDS/P/SHASSA/CC", "CDS/P/SHASSA/H"], "*SHASSA*", ["/cc", "/h"], "SHASSA (Gaustad+ 2001)"),
     ("vtss", "VTSS H-alpha", "H-alpha", "grey", [], "*VTSS*", ["ha"], "VTSS (Dennison+ 1998)"),
     ("unwise_w1", "unWISE W1", "Infrared", "grey", ["CDS/P/unWISE/W1"], "*unWISE*", ["w1"], "unWISE (WISE/NEOWISE)"),

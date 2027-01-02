@@ -12,6 +12,7 @@ AletheiaApp(base).show()
 """
 import aletheia_threadout  # noqa: F401  (Session 43b: output areas work from worker threads)
 import math
+import os
 import shutil
 from pathlib import Path
 
@@ -1167,7 +1168,7 @@ class AletheiaApp:
                                              "candidate report and submission pack, then one summary")
         self.mine_all_out, self.last_pack = W.Output(), None
         self.mine_find_out, self.mine_finds, self._find_proc, self._find_id, self._find_sol = W.Output(), None, None, 0, None
-        self.mine_rec_out, self._rec_run, self._rec_all = W.Output(), None, False      # Session 53
+        self.mine_rec_out, self._rec_run, self._rec_all, self._find_page = W.Output(), None, False, None      # Session 53
         self.web = False   # Session 22: True in the web edition (no Drive, no Colab; files offered as downloads)
         self.mine_status = W.HTML()
         self.mine_out = W.Output()
@@ -2752,7 +2753,8 @@ class AletheiaApp:
             got = json.loads((folder / "finds.json").read_text(encoding="utf-8"))
             finds = sh.place(got["finds"], got["info"], sol, known)
             jpeg = up._jpeg(sol)
-            page = sh.view_html(finds, got["info"], sol, f"{job}{int(t0) % 10 ** 7}", jpeg)
+            uid = f"{job}{int(t0) % 10 ** 7}"
+            page = sh.view_html(finds, got["info"], sol, uid, jpeg)
             if job != self._find_id:
                 return
             self._rec_run = self._record_search(sol, finds, got["info"], palette, known, pointed, _t.time() - t0, jpeg)
@@ -2765,6 +2767,8 @@ class AletheiaApp:
             n = sum(q["grade"] in "AB" for q in finds)
             self._record_done()
             self._action_log(f"Finds: {n} A or B, {len(finds) - n} weaker, {_t.time() - t0:.0f} s ({Path(sol['path']).name}, {got['info']['colours']['palette']})")
+            self._find_page = (uid, sol, float(got["info"].get("star_width") or 3.0))
+            self._seen_start()
         except Exception as exc:
             if job == self._find_id:
                 hl.log_problem("your image: finds", exc)
@@ -2774,6 +2778,43 @@ class AletheiaApp:
                 proc.kill()
             import shutil
             shutil.rmtree(folder, ignore_errors=True)
+
+    def _seen_start(self):
+        """Session 55: looks for every find graded A or B in pictures of other telescopes, in the background."""
+        import threading
+        if self.mine_finds and self._find_page and self._find_page[1] is self.mine_sol:
+            threading.Thread(target=self._seen_work, args=(self._find_id, self.mine_finds, *self._find_page, self._rec_run), daemon=True,
+                             name="aletheia-seen").start()
+
+    def _seen_work(self, job, finds, uid, sol, star, run):
+        import time as _t
+        from IPython.display import HTML
+        import aletheia_record as rec
+        import aletheia_seen as se
+        import aletheia_shells as sh
+        t0 = _t.time()
+        todo = [q for q in finds if q["grade"] in "AB"][:sh.SHOWN]
+        todo = [q for q in todo if not q.get("seen")]
+        if not todo:
+            return
+
+        def done(q):
+            if job == self._find_id:
+                self.mine_find_out.append_display_data(HTML(sh.seen_script(uid, q)))
+        try:
+            cover = None if os.environ.get("ALETHEIA_FAKE_SURVEYS") else pn.covering_ids(sol["centre"], float(sol.get("radius") or .3))
+            se.check_all(todo, sol, star, cover, going=lambda: job == self._find_id, done=done)
+            if job != self._find_id:
+                return
+            n = {k: sum(q["seen"]["level"] == k for q in todo) for k in ("real", "one", "star", "missing")}
+            quiet = sorted({r["name"] + (": " + r["why"] if r.get("why") else "") for q in todo for r in q["seen"]["rows"] if r["result"] == "no answer"})
+            self._action_log(f"Other surveys: {n['real']} seen in two or more, {n['one']} in one, {n['star']} at a star, {n['missing']} missing, of {len(todo)}; {_t.time() - t0:.0f} s"
+                             + (f"; no answer: {'; '.join(quiet)[:300]}" if quiet else ""))
+            if run is not None:
+                rec.record_surveys(self.base, run, todo)
+                self._record_done()
+        except Exception as exc:
+            hl.log_problem("your image: finds in other surveys", exc)
 
     def _find_wait(self, limit_s=150):
         """Run all: the finds of this picture, waiting for a search that is still going."""
@@ -3554,6 +3595,8 @@ class AletheiaApp:
             self._record_show()
             if self.mine_sol is not None and self.mine_finds is None:      # Session 53: the circle ended that search
                 self._find_start()
+            elif self.mine_sol is not None and self.mine_finds:            # Session 55: ... or the look into other surveys
+                self._seen_start()
             # Session 44d: you drew the circle on the original: its buttons now work on that area too
             if self.mine_sol is not None and Path(self.mine_sol["path"]).name == pname:
                 self.mine_circle, self.mine_points = (ra, dec, r), (list(self.mine_points) + [(ra, dec)])[-20:]
