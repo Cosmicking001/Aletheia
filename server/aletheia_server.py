@@ -71,7 +71,9 @@ def registry(base=BASE):
     f = Path(base) / "results" / "registry.json"
     try:
         if f.exists() and time.time() - f.stat().st_mtime < REGISTRY_DAYS * 86400:
-            return json.loads(f.read_text())
+            reg = json.loads(f.read_text())
+            if [r["key"] for r in reg] == [r[0] for r in pn.REGISTRY]:      # a survey was added: make the list anew
+                return reg
     except Exception:
         pass
     reg = pn.resolve_surveys()

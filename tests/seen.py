@@ -72,7 +72,7 @@ check(c["only in yours, no clouds"].get("missing", 0) + c["real but too faint fo
 check(c["only in yours, clouds in both"].get("seen", 0) <= .05 * trials, "a mark among real clouds is not called seen")
 check(c["only in yours, clouds in both"].get("missing", 0) >= .4 * trials, "a mark among real clouds is often recognised")
 
-R = lambda f, r, s=9: dict(name=f, family=f, result=r, sigma=s)
+R = lambda f, r, s=9: dict(key=f, name=f, family=f, result=r, sigma=s)
 check(se.verdict([R("A", "seen"), R("A", "seen"), R("B", "none")])[1] == "one", "two filters of one survey count once")
 check(se.verdict([R("A", "seen"), R("B", "seen")])[1] == "real" and se.verdict([R("A", "missing"), R("B", "seen")])[1] == "one", "a survey that sees it outweighs one that does not")
 check(se.verdict([R("A", "none")])[1] == "open" and "shallow" in se.verdict([R("A", "none")])[0], "not seen is no verdict")
@@ -89,5 +89,9 @@ def broken(*a):
 seen = []
 se.check_all([dict(q, n=i) for i in range(5)], None, 3.0, fetcher=broken, done=lambda w: seen.append(w["seen"]["level"]))
 check(seen == ["open"] * 5, "surveys that do not answer leave every find with an honest word")
+yy, xx = np.mgrid[:200, :200]
+halo = 4000 / (1 + (np.hypot(xx - 99.5, yy - 99.5) / 4) ** 2) + np.random.default_rng(1).normal(0, 2, (200, 200))
+check(se.judge(halo, None, 14 * 40 / 60, 40.0, 1.4)["result"] == "star", "a bright star with its halo is told as a star")
+check(se.verdict([dict(R("A", "star"), key="ps_g"), dict(R("B", "seen"), key="dss2_red")])[1] == "star", "a star in one survey is said before anything else")
 print("PASSED" if not fails else f"{len(fails)} FAILED")
 sys.exit(bool(fails))

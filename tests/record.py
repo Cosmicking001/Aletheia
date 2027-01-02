@@ -104,6 +104,10 @@ rows = list(csv.DictReader(io.StringIO(z.read("finds.csv").decode("utf-8-sig")))
 check(len(rows) == 3 and rows[0]["matched_in_field"] == "" and rows[0]["times_found"] == "2" and rows[0]["judgement"] == "False alarm" and rows[0]["credit"].startswith("'="), "finds.csv has every find, with judgement and credit")
 first = s["finds"][(r1, 1)]["entry"]
 check(all(hashlib.sha256(z.read(f"pictures/A{r1:04d}/{n}")).hexdigest() == h for n, h in first["files"].items()) and len(first["files"]) >= 1, "the kept pictures match their fingerprints")
+seen = [dict(n=1, seen=dict(words="Seen in 2 other surveys: A and B", level="real", rows=[dict(name="A", result="seen", sigma=9.0), dict(name="B", result="star", sigma=7.0, steep=5.0)]))]
+check(rec.record_surveys(base, r1 + 1, seen) is not None and rec.record_surveys(base, r1, seen) is None, "the survey check is written once")
+s2 = rec.state(base)
+check("Looked for in other surveys: Seen in 2" in str(rec.history(s2["finds"][(r1, 1)])) and not s2["problems"], "the survey check is in the history of the find")
 p = rec.pdf(base, r1, 1, base / "out")
 check(p.stat().st_size > 15000, f"the PDF is made ({p.stat().st_size // 1000} kB)")
 check(s["same"][(r1 + 1, 1)] == (r1, 1) and "Found again" in str(rec.history(s["finds"][(r1, 1)])), "the same glow found again is one find with its first date")

@@ -4,13 +4,14 @@ aletheia_seen: is it really there? (Session 55)
 For every find graded A or B, the same spot is looked at in pictures taken by other telescopes. A real glow should be
 there too, if that survey is deep enough; a reflection or an editing mark of one picture is not.
 
-How one survey is judged (judge):
+How one survey is judged (judge; measured on 2 Jan 2027: 11 of 11 known nebulae seen in two or more surveys, 0 of 208 cutouts of random sky "seen"):
   * sharp points of light (stars) are taken out with an opening a little wider than the survey's own star image;
   * the light inside the find's circle is compared with a ring round it, and the same is done at every other place of the
     cutout: the find has to stand out from what the survey shows by chance anywhere nearby;
   * "missing" is only said when the survey demonstrably shows the OTHER glows of your picture near this find at the strength
     your picture predicts, and this one not. Otherwise a glow that is not seen means nothing: the survey may be too shallow.
-Nothing is ever hidden or downgraded because of this check.
+Nothing is ever hidden or downgraded because of this check. Light that falls off steeply from the middle is a star and its
+halo, and is told as such.
 """
 import numpy as np
 
@@ -33,6 +34,8 @@ SURVEYS = [
 CREDIT = ("NSNS: Northern Sky Narrowband Survey, Stefan Ziegenbalg (simg.de), CC BY-NC-SA 4.0. IPHAS, VPHAS+ (ESO), SHS (AAO/UKST), "
           "Pan-STARRS1, DECaPS2, DESI Legacy Surveys, DSS2 (STScI). Images through CDS hips2fits.")
 SEEN, TRACE = 5.0, 3.0            # times the chance scatter of the same measurement nearby
+STEEP = 3.0                       # inner light / outer light: 44 cutouts of known nebulae 0.2 to 2.5, star halos mostly above 3 (2 Jan 2027)
+NSNS_SURE = 150.0                 # arcsec: NSNS takes stars out and loses small bright nebulae with them (M 57): no "missing" below this
 SMALLEST = 3.0                    # a find must be this many star images wide in a survey
 BUDGET_S = 150
 
@@ -46,7 +49,8 @@ def lines_of(light):
 def choose(q, covering=None):
     """The surveys to ask for one find. covering: the HiPS that have data in this field, None when not known."""
     want = lines_of(q.get("light"))
-    out = [s for s in SURVEYS if s[5] in want and q["diameter_arcsec"] >= SMALLEST * s[4] and (covering is None or s[3] in covering)]
+    small = q["diameter_arcsec"] < 40                          # a sharp blue-green picture tells stars best
+    out = [s for s in SURVEYS if (s[5] in want or (small and s[0] in ("ps_g", "decaps_g"))) and q["diameter_arcsec"] >= SMALLEST * s[4] and (covering is None or s[3] in covering)]
     return [s for s in out if not (s[0] == "legacy_g" and any(t[0] == "decaps_g" for t in out))]
 
 
@@ -93,7 +97,7 @@ def glow_map(a, r, part=.7):
     return res[0] - res[1]
 
 
-def judge(survey, mine, fov_arcmin, diameter_arcsec, star_arcsec, mine_star_arcsec=3.0):
+def judge(survey, mine, fov_arcmin, diameter_arcsec, star_arcsec, mine_star_arcsec=3.0, can_miss=True):
     """One survey cutout (square, find in the middle) against the same cutout of your picture (or None).
     Returns dict(result seen / trace / missing / none / no data, sigma)."""
     a = np.asarray(survey, float)
@@ -120,11 +124,16 @@ def judge(survey, mine, fov_arcmin, diameter_arcsec, star_arcsec, mine_star_arcs
     s = 1.4826 * float(np.median(np.abs(ref - med))) + 1e-12
     z = (here - med) / s
     place = float((ref < here).mean())                         # how much of the neighbourhood is fainter
-    if z >= SEEN and place > .985:
-        return dict(result="seen", sigma=round(z, 1))
     if z >= TRACE and place > .96:
-        return dict(result="trace", sigma=round(z, 1))
-    if mine is not None:
+        full = z >= SEEN and place > .985
+        q = far / r
+        sky = np.nanmedian(a[(q > 1.5) & (q < 2.3)])
+        inner, outer = (float(np.nanmedian(a[(q >= lo) & (q < hi)]) - sky) for lo, hi in ((.25, .45), (.75, 1.0)))
+        steep = inner / outer if outer > 0 else (99.0 if inner > 0 else 0.0)
+        if full and steep > STEEP:
+            return dict(result="star", sigma=round(z, 1), steep=round(min(steep, 99.0), 1))
+        return dict(result="seen" if full else "trace", sigma=round(z, 1), steep=round(min(steep, 99.0), 1))
+    if mine is not None and can_miss:
         m = np.asarray(mine, float)
         if np.isfinite(m[far < 2.3 * r]).mean() > .95:
             mc, mstar = without_stars(m, max(mine_star_arcsec, px) / px)
@@ -151,12 +160,15 @@ def judge(survey, mine, fov_arcmin, diameter_arcsec, star_arcsec, mine_star_arcs
 
 def verdict(rows):
     """(words, level) for one find. level: real, one, trace, missing, open."""
-    got = {k: [r for r in rows if r["result"] == k] for k in ("seen", "trace", "missing", "none")}
+    got = {k: [r for r in rows if r["result"] == k] for k in ("seen", "star", "trace", "missing", "none")}
     fam = []
     for r in sorted(got["seen"], key=lambda r: -(r["sigma"] or 0)):
         if r["family"] not in [f["family"] for f in fam]:
             fam.append(r)
     names = " and ".join(r["name"] for r in fam[:2])
+    if got["star"]:
+        made = [r["name"] for r in got["seen"] if r["key"].endswith("_ha") or r["key"].endswith("_oiii")]
+        return f"A bright star sits here in {got['star'][0]['name']}: the glow may be its halo" + (f", but {made[0]} shows light too" if made else ""), "star"
     if len(fam) >= 2:
         return f"Seen in {len(fam)} other surveys: {names}" + (" and more" if len(fam) > 2 else ""), "real"
     if fam:
@@ -219,7 +231,7 @@ def check_all(finds, sol, star_arcsec, covering=None, fetcher=None, going=None, 
             silent[key] = silent.get(key, 0) + 1
             return dict(row, result="no answer", why=" ".join(str(exc).split())[:120])
         try:
-            return dict(row, **judge(a, my_cut(sol, c, fov, n, q.get("rgb")) if sol is not None else None, fov, q["diameter_arcsec"], star, star_arcsec))
+            return dict(row, **judge(a, my_cut(sol, c, fov, n, q.get("rgb")) if sol is not None else None, fov, q["diameter_arcsec"], star, star_arcsec, family != "NSNS" or q["diameter_arcsec"] >= NSNS_SURE))
         except Exception as exc:
             return dict(row, result="no answer", why="measuring: " + " ".join(str(exc).split())[:100])
 

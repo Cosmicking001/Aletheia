@@ -565,6 +565,7 @@ def view_html(finds, info, sol, uid, jpeg):
     good = [q for q in finds if q["grade"] in "AB"]
     first, rest = good[:SHOWN], good[SHOWN:] + [q for q in finds if q["grade"] == "C"]
     rest = rest[:24]
+    asked = {q["n"] for q in first}
     k = max(W, H) / 1000.0
     col = lambda q: "#9AA3AD" if q["known"] else {"A": "#7FF0E0", "B": "#F0B45A"}.get(q["grade"], "#8A9098")
 
@@ -574,6 +575,11 @@ def view_html(finds, info, sol, uid, jpeg):
                 f"<circle cx='{q['x'] + .5:.1f}' cy='{q['y'] + .5:.1f}' r='{r:.1f}' fill='none' stroke='{col(q)}' stroke-width='{1.8 * k:.2f}'/>"
                 f"<text x='{q['x'] + .5 + r + 3 * k:.1f}' y='{q['y'] + .5 - r * .55:.1f}' font-size='{27 * k:.1f}' fill='{col(q)}'>{q['n']}</text></g>")
 
+    def see(q):
+        if q["n"] not in asked:
+            return ""
+        return "<em class='fd-see' data-l='wait'>Looking in other surveys...</em>"
+
     def row(q, weak):
         d = q["diameter_arcsec"]
         size = f"{d:.0f}\"" if d < 100 else f"{d / 60:.1f}'"
@@ -582,7 +588,7 @@ def view_html(finds, info, sol, uid, jpeg):
                else "Not catalogued in the lists checked so far")
         return (f"<button class='fd-i{' weak' if weak else ''}' data-n='{q['n']}' data-p='{q['ra']:.6f},{q['dec']:.6f},{d / 120:.4f}'>"
                 f"<img src='data:image/jpeg;base64,{_cutout(sol, q)}' alt=''><span><b>{q['n']}</b><i class='g{q['grade']}'>{q['grade']}</i>"
-                f"<span class='fd-w'>{html.escape(', '.join(what))}</span><em class='{'kn' if q['known'] else ''}'>{cat}</em></span></button>")
+                f"<span class='fd-w'>{html.escape(', '.join(what))}</span><em class='{'kn' if q['known'] else ''}'>{cat}</em>{see(q)}</span></button>")
     c = info["colours"]
     hit = sum(bool(q["known"] or q["inside"]) for q in first)
     head = "No clear round glow found" if not first else (
@@ -611,7 +617,7 @@ def view_html(finds, info, sol, uid, jpeg):
 <div class="fd-side"><h4>{head}</h4><p>{' '.join(notes)}</p>
 <div class="fd-t"><select title="Which palette your picture uses">{opt}</select>{f'<label><input type="checkbox" class="fd-more"> weaker finds ({len(rest)})</label>' if rest else ''}</div>
 <div class="fd-l">{''.join(row(q, 0) for q in first)}{''.join(row(q, 1) for q in rest)}</div>
-<p class="fd-f">Press a number or a row to check that spot in the catalogues and surveys. A and B are only how clear the glow is; every one is a candidate until checked.</p></div></div>
+<p class="fd-f">Press a number or a row to check that spot in the catalogues and surveys. A and B are only how clear the glow is; every one is a candidate until checked. Other surveys: NSNS by Stefan Ziegenbalg (simg.de, CC BY-NC-SA 4.0), IPHAS, VPHAS+, SHS, Pan-STARRS, DECam, DSS2.</p></div></div>
 <script>(() => {{ const r = document.getElementById("fd{uid}"); if (!r) return;
 const call = (n, a) => window.aletheiaBridge ? window.aletheiaBridge(n, a) : Promise.reject();
 const rows = [...r.querySelectorAll(".fd-i")], rings = [...r.querySelectorAll(".fd-r")];
@@ -670,9 +676,21 @@ CSS = """
 .aletheia.ws .fd-l button.fd-i.weak { display:none; } .aletheia.ws .fd-l button.fd-i.on, .aletheia.ws .fd-l button.fd-i.sel { background:#24282D !important; }
 .fd-i img { width:58px; height:58px; object-fit:cover; border-radius:6px; flex:none; } .fd-i > span { min-width:0; font-size:12px; font-weight:400; } .fd-i b { font-size:13px; margin-right:6px; }
 .fd-i i { font-style:normal; font-weight:600; margin-right:6px; } .gA { color:#7FF0E0; } .gB { color:#F0B45A; } .gC { color:#8A9098; } .fd-i em { display:block; font-style:normal; color:#A3A8AE; }
+.fd-i em.fd-see::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; background:#6B7178; } .fd-i em.fd-see[data-l=real]::before { background:#6FD98C; } .fd-i em.fd-see[data-l=one]::before { background:#A9DDB6; }
+.fd-i em.fd-see[data-l=star]::before, .fd-i em.fd-see[data-l=missing]::before { background:#F0B45A; } .fd-i em.fd-see[data-l=trace]::before { background:#CFD4DA; } .aletheia.ws.night .fd-i em.fd-see::before { background:#B2433E !important; }
 .aletheia.ws.night .fd image { filter:grayscale(1) sepia(1) saturate(6) hue-rotate(-50deg) brightness(.55); } .aletheia.ws.night .fd-i img { filter:grayscale(1) sepia(1) saturate(6) hue-rotate(-50deg) brightness(.55); }
 .aletheia.ws.night .fd, .aletheia.ws.night .fd * { color:#D9534D !important; } .aletheia.ws.night .fd-r circle:nth-child(2) { stroke:#D9534D; } .aletheia.ws.night .fd-r text { fill:#D9534D; } .aletheia.ws.night .fd-t select { background:#1F0909; }
 """
+
+
+def seen_script(uid, q):
+    """Writes the outcome of the survey check into the row of one find."""
+    import json
+    s = q["seen"]
+    say = {"seen": "seen", "star": "a star", "trace": "faint trace", "missing": "missing", "none": "not seen", "no data": "not covered", "no answer": "no answer"}
+    tip = "\n".join(f"{r['name']}: {say.get(r['result'], r['result'])}" + (f" ({r['sigma']:g})" if r.get("sigma") is not None else "") for r in s["rows"] if r.get("name"))
+    a = json.dumps([str(uid), str(q["n"]), s["words"], s["level"], tip]).replace("</", "<\\/")
+    return f"""<script>(() => {{ const [u, n, w, l, t] = {a}; const e = document.querySelector("#fd" + u + ' .fd-i[data-n="' + n + '"] .fd-see'); if (e) {{ e.textContent = w; e.dataset.l = l; e.title = t; }} }})();</script>"""
 
 
 def main(argv):
