@@ -202,9 +202,10 @@ def record_surveys(base, run, finds):
         for q in finds:
             f = s["finds"].get(s["same"].get((run, q["n"])))
             last = f["surveys"][-1] if f and f["surveys"] else None
-            if last is None or last["words"] != q["seen"]["words"]:
+            ai = q.get("ai") and {k: q["ai"][k] for k in ("score", "words", "why", "shares", "pictures", "gas") if q["ai"].get(k) not in (None, [])}
+            if last is None or last["words"] != q["seen"]["words"] or (ai and last.get("ai") != ai):
                 new.append(dict(n=q["n"], words=q["seen"]["words"], level=q["seen"]["level"],
-                                surveys=[{k: r.get(k) for k in ("name", "result", "sigma", "steep", "spread", "expected") if r.get(k) is not None} for r in q["seen"]["rows"]]))
+                                surveys=[{k: r.get(k) for k in ("name", "result", "sigma", "steep", "spread", "expected") if r.get(k) is not None} for r in q["seen"]["rows"]], **(dict(ai=ai) if ai else {})))
         return append(base, "surveys", run=run, finds=new) if new else None
 
 
@@ -342,6 +343,11 @@ def sky_words(ra, dec):
     return c, f"{c.galactic.l.deg:.4f}, {c.galactic.b.deg:+.4f}", str(get_constellation(c))
 
 
+def ai_words(a):
+    """The AI judge's opinion in one line, for the history and the PDF."""
+    return a["words"] + (f", score {a['score']} of 100" if a.get("score") is not None else "") + (" (" + "; ".join(a["why"]) + ")" if a.get("why") else "")
+
+
 def history(f):
     """[(time, sentence)]: what happened to this find, oldest first, from the entries alone."""
     e = f["entry"]
@@ -364,6 +370,8 @@ def history(f):
     for v in f["surveys"]:
         each = "; ".join(f"{r['name']} {say.get(r['result'], r['result'])}" + (f" ({r['sigma']:g} sigma)" if r.get("sigma") is not None else "") for r in v["surveys"] if r.get("name"))
         out.append((v["utc"], f"Looked for in other surveys: {v['words']}." + (f" {each}." if each else "")))
+        if v.get("ai"):
+            out.append((v["utc"], ai_words(v["ai"]) + "."))
     for a in f["again"]:
         out.append((a["entry"]["utc"], f"Found again by the automatic search ({a['entry']['software']['version']}, as {a['id']}), grade {a['grade']}."))
     for m in f["marks"]:
@@ -471,6 +479,8 @@ def pdf(base, run, n, out_dir):
         head("Status")
         line("Catalogues", words)
         line("Other telescopes", f["surveys"][-1]["words"] if f["surveys"] else "not looked at yet")
+        if f["surveys"] and f["surveys"][-1].get("ai"):
+            line("AI judge", ai_words(f["surveys"][-1]["ai"]))
         line("Judgement", f"{JUDGE[mark['judgement']]} ({when(mark['utc'])})" if mark else "not judged yet")
         head("History")
         for t, w in history(f):
@@ -523,7 +533,7 @@ Pictures belong to their photographers, named in the "credit" column. Ask them b
 def write_csv(s, path):
     import aletheia_shells as sh
     cols = ("id", "found_utc", "picture", "credit", "ra_deg", "dec_deg", "ra_hms", "dec_dms", "diameter_arcsec", "light", "grade", "score", "snr",
-            "roundness", "matched_in_field", "last_check_utc", "last_check", "online_catalogues_answered", "cautions", "other_surveys", "judgement", "times_found", "picture_sha256", "code_sha256", "entry_sha256")
+            "roundness", "matched_in_field", "last_check_utc", "last_check", "online_catalogues_answered", "cautions", "other_surveys", "ai_score", "judgement", "times_found", "picture_sha256", "code_sha256", "entry_sha256")
     safe = lambda v: "'" + v if isinstance(v, str) and v[:1] in ("=", "@") else v       # a name that a spreadsheet would run as a formula
     with open(path, "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh)
@@ -533,7 +543,7 @@ def write_csv(s, path):
             ra, dec = sh._hms(f["ra"], f["dec"])
             w.writerow([safe(v) for v in (f["id"], e["utc"], e["picture"]["name"], e["picture"].get("credit", ""), f"{f['ra']:.6f}", f"{f['dec']:.6f}", ra, dec,
                                           f["diameter_arcsec"], f["light"], f["grade"], f["score"], f["snr"], f["roundness"], f.get("known") or (f"inside {f['inside']}" if f.get("inside") else ""),
-                                          c["utc"] if c else "", f"{c['words']}. {c['line']}" if c else "", ("yes" if c["online"] else "no") if c else "", "; ".join(c["concerns"]) if c else "", f["surveys"][-1]["words"] if f["surveys"] else "",
+                                          c["utc"] if c else "", f"{c['words']}. {c['line']}" if c else "", ("yes" if c["online"] else "no") if c else "", "; ".join(c["concerns"]) if c else "", f["surveys"][-1]["words"] if f["surveys"] else "", (f["surveys"][-1].get("ai") or {}).get("score", "") if f["surveys"] else "",
                                           JUDGE[f["marks"][-1]["judgement"]] if f["marks"] else "", 1 + len(f["again"]), e["picture"]["sha256"], e["software"]["code"], e["hash"])])
 
 

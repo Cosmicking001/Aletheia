@@ -2754,6 +2754,7 @@ class AletheiaApp:
             finds = sh.place(got["finds"], got["info"], sol, known)
             jpeg = up._jpeg(sol)
             uid = f"{job}{int(t0) % 10 ** 7}"
+            got["info"]["ai"] = (self.base / "config" / "ai_judge.npz").exists()
             page = sh.view_html(finds, got["info"], sol, uid, jpeg)
             if job != self._find_id:
                 return
@@ -2794,8 +2795,11 @@ class AletheiaApp:
         import aletheia_shells as sh
         t0 = _t.time()
         todo = [q for q in finds if q["grade"] in "AB"][:sh.SHOWN]
+        import aletheia_judge as aj
+        net = aj.load(self.base / "config" / "ai_judge.npz")
+        top = todo
         todo = [q for q in todo if not q.get("seen")]
-        if not todo:
+        if not todo and not (net and any(not q.get("ai") for q in top)):
             return
 
         def done(q):
@@ -2803,9 +2807,26 @@ class AletheiaApp:
                 self.mine_find_out.append_display_data(HTML(sh.seen_script(uid, q)))
         try:
             cover = None if os.environ.get("ALETHEIA_FAKE_SURVEYS") else pn.covering_ids(sol["centre"], float(sol.get("radius") or .3))
-            se.check_all(todo, sol, star, cover, going=lambda: job == self._find_id, done=done)
+            if todo:
+                se.check_all(todo, sol, star, cover, going=lambda: job == self._find_id, done=done)
             if job != self._find_id:
                 return
+            if net:                                          # Session 59: the AI judge scores each find and puts the best first
+                t1 = _t.time()
+
+                def scored(q):
+                    if job == self._find_id:
+                        self.mine_find_out.append_display_data(HTML(sh.ai_script(uid, q)))
+                try:
+                    aj.judge_all([q for q in top if not q.get("ai")], net, going=lambda: job == self._find_id, done=scored)
+                    if job != self._find_id:
+                        return
+                    self.mine_find_out.append_display_data(HTML(sh.order_script(uid, [q["n"] for q in aj.order(top)])))
+                    told = [q["ai"]["score"] for q in top if q.get("ai") and q["ai"]["score"] is not None]
+                    self._action_log(f"AI judge: {len(told)} of {len(top)} finds scored ({', '.join(map(str, sorted(told, reverse=True)))}); {_t.time() - t1:.0f} s")
+                except Exception as exc:
+                    hl.log_problem("your image: AI judge", exc)
+            todo = [q for q in top if q.get("seen")]
             n = {k: sum(q["seen"]["level"] == k for q in todo) for k in ("real", "one", "star", "missing")}
             quiet = sorted({r["name"] + (": " + r["why"] if r.get("why") else "") for q in todo for r in q["seen"]["rows"] if r["result"] == "no answer"})
             self._action_log(f"Other surveys: {n['real']} seen in two or more, {n['one']} in one, {n['star']} at a star, {n['missing']} missing, of {len(todo)}; {_t.time() - t0:.0f} s"

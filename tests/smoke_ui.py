@@ -146,6 +146,12 @@ async def main():
                     check(True, "finds looked for in other surveys: " + str(await pg.evaluate("document.querySelector('.fd-see').textContent")))
                 except Exception:
                     check(False, "finds looked for in other surveys")
+                if await pg.locator(".fd-ai").count():
+                    try:
+                        await pg.wait_for_function("[...document.querySelectorAll('.fd-i:not(.weak) .fd-ai')].every(e => e.dataset.l !== 'wait')", timeout=120000)
+                        check(True, "AI judge answers for every find: " + str(await pg.evaluate("[...document.querySelectorAll('.fd-i:not(.weak)')].map(e => e.dataset.n + ':' + e.querySelector('.fd-ai').textContent).join(' ')")))
+                    except Exception:
+                        check(False, "AI judge answers for every find")
                 z = await pg.evaluate("(() => { const z = document.querySelector('.fd-z'); return [z.classList.contains('show'), z.innerText, z.querySelector('img').naturalWidth]; })()")
                 check(z[0] and "RA " in z[1] and "Dec " in z[1] and z[2] > 100, f"pointing at a find shows the lens ({' '.join(z[1].split())})")
                 await pg.locator(".ws-sec-record").first.click()      # Session 54: the discovery record

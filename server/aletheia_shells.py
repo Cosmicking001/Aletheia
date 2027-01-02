@@ -578,7 +578,7 @@ def view_html(finds, info, sol, uid, jpeg):
     def see(q):
         if q["n"] not in asked:
             return ""
-        return "<em class='fd-see' data-l='wait'>Looking in other surveys...</em>"
+        return "<em class='fd-see' data-l='wait'>Looking in other surveys...</em>" + ("<em class='fd-aiw'></em>" if info.get("ai") else "")
 
     def row(q, weak):
         d = q["diameter_arcsec"]
@@ -588,7 +588,7 @@ def view_html(finds, info, sol, uid, jpeg):
                else "Not catalogued in the lists checked so far")
         return (f"<button class='fd-i{' weak' if weak else ''}' data-n='{q['n']}' data-p='{q['ra']:.6f},{q['dec']:.6f},{d / 120:.4f}'>"
                 f"<img src='data:image/jpeg;base64,{_cutout(sol, q)}' alt=''><span><b>{q['n']}</b><i class='g{q['grade']}'>{q['grade']}</i>"
-                f"<span class='fd-w'>{html.escape(', '.join(what))}</span><em class='{'kn' if q['known'] else ''}'>{cat}</em>{see(q)}</span></button>")
+                f"<span class='fd-w'>{html.escape(', '.join(what))}</span><em class='{'kn' if q['known'] else ''}'>{cat}</em>{see(q)}</span>" + ("<strong class='fd-ai' data-l='wait' title='The AI judge is looking'>...</strong>" if info.get("ai") and q["n"] in asked else "") + "</button>")
     c = info["colours"]
     hit = sum(bool(q["known"] or q["inside"]) for q in first)
     head = "No clear round glow found" if not first else (
@@ -617,7 +617,7 @@ def view_html(finds, info, sol, uid, jpeg):
 <div class="fd-side"><h4>{head}</h4><p>{' '.join(notes)}</p>
 <div class="fd-t"><select title="Which palette your picture uses">{opt}</select>{f'<label><input type="checkbox" class="fd-more"> weaker finds ({len(rest)})</label>' if rest else ''}</div>
 <div class="fd-l">{''.join(row(q, 0) for q in first)}{''.join(row(q, 1) for q in rest)}</div>
-<p class="fd-f">Press a number or a row to check that spot in the catalogues and surveys. A and B are only how clear the glow is; every one is a candidate until checked. Other surveys: NSNS by Stefan Ziegenbalg (simg.de, CC BY-NC-SA 4.0), IPHAS, VPHAS+, SHS, Pan-STARRS, DECam, DSS2.</p></div></div>
+<p class="fd-f">Press a number or a row to check that spot in the catalogues and surveys. A and B are only how clear the glow is; every one is a candidate until checked. {"The number on the right is the AI judge: how much it looks like a real nebula, 0 to 100. A dash is no opinion. " if info.get("ai") else ""}Other surveys: NSNS by Stefan Ziegenbalg (simg.de, CC BY-NC-SA 4.0), IPHAS, VPHAS+, SHS, Pan-STARRS, DECam, DSS2.</p></div></div>
 <script>(() => {{ const r = document.getElementById("fd{uid}"); if (!r) return;
 const call = (n, a) => window.aletheiaBridge ? window.aletheiaBridge(n, a) : Promise.reject();
 const rows = [...r.querySelectorAll(".fd-i")], rings = [...r.querySelectorAll(".fd-r")];
@@ -682,6 +682,8 @@ CSS = """
 .fd-i i { font-style:normal; font-weight:600; margin-right:6px; } .gA { color:#7FF0E0; } .gB { color:#F0B45A; } .gC { color:#8A9098; } .fd-i em { display:block; font-style:normal; color:#A3A8AE; }
 .fd-i em.fd-see::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; background:#6B7178; } .fd-i em.fd-see[data-l=real]::before { background:#6FD98C; } .fd-i em.fd-see[data-l=one]::before { background:#A9DDB6; }
 .fd-i em.fd-see[data-l=star]::before, .fd-i em.fd-see[data-l=missing]::before { background:#F0B45A; } .fd-i em.fd-see[data-l=trace]::before { background:#CFD4DA; } .aletheia.ws.night .fd-i em.fd-see::before { background:#B2433E !important; }
+.fd-i em.fd-aiw:empty { display:none; } .aletheia.ws .fd-l button.fd-i .fd-ai { flex:none; min-width:36px; text-align:right; font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; color:#8A9098; padding-right:4px; }
+.aletheia.ws .fd-l button.fd-i .fd-ai[data-l=high] { color:#6FD98C; } .aletheia.ws .fd-l button.fd-i .fd-ai[data-l=mid] { color:#F0B45A; } .aletheia.ws.night .fd-l button.fd-i .fd-ai { color:#E0605A; }
 .aletheia.ws.night .fd image { filter:grayscale(1) sepia(1) saturate(6) hue-rotate(-50deg) brightness(.55); } .aletheia.ws.night .fd-i img { filter:grayscale(1) sepia(1) saturate(6) hue-rotate(-50deg) brightness(.55); }
 .aletheia.ws.night .fd, .aletheia.ws.night .fd * { color:#D9534D !important; } .aletheia.ws.night .fd-r circle:nth-child(2) { stroke:#D9534D; } .aletheia.ws.night .fd-r text { fill:#D9534D; } .aletheia.ws.night .fd-t select { background:#1F0909; }
 """
@@ -695,6 +697,28 @@ def seen_script(uid, q):
     tip = "\n".join(f"{r['name']}: {say.get(r['result'], r['result'])}" + (f" ({r['sigma']:g})" if r.get("sigma") is not None else "") for r in s["rows"] if r.get("name"))
     a = json.dumps([str(uid), str(q["n"]), s["words"], s["level"], tip]).replace("</", "<\\/")
     return f"""<script>(() => {{ const [u, n, w, l, t] = {a}; const e = document.querySelector("#fd" + u + ' .fd-i[data-n="' + n + '"] .fd-see'); if (e) {{ e.textContent = w; e.dataset.l = l; e.title = t; }} }})();</script>"""
+
+
+def ai_script(uid, q):
+    """Writes the AI judge's score and reasons into the row of one find."""
+    import json
+    v = q["ai"]
+    s = v["score"]
+    lev = "none" if s is None else "high" if s >= 60 else "mid" if s >= 35 else "low"
+    names = ("nebula", "stars", "galaxy", "gas edge or fault", "empty sky")
+    tip = v["words"] + ("\n" + "\n".join(w[0].upper() + w[1:] for w in v["why"]) if v["why"] else "")
+    if v.get("shares"):
+        tip += "\n" + ", ".join(f"{n} {100 * p:.0f}" for n, p in zip(names, v["shares"]))
+    line = v["words"] + (": " + v["why"][0] if v["why"] and s is not None else "")
+    a = json.dumps([str(uid), str(q["n"]), "\u2013" if s is None else str(s), lev, line, tip]).replace("</", "<\\/")
+    return f"""<script>(() => {{ const [u, n, s, l, w, t] = {a}; const b = document.querySelector("#fd" + u + ' .fd-i[data-n="' + n + '"]'); if (!b) return; const e = b.querySelector(".fd-ai"), m = b.querySelector(".fd-aiw");
+if (e) {{ e.textContent = s; e.dataset.l = l; e.title = t; }} if (m) {{ m.textContent = w; m.title = t; }} }})();</script>"""
+
+
+def order_script(uid, numbers):
+    """The rows of the list in the AI judge's order; every find keeps its number and stays in the list."""
+    import json
+    return f"""<script>(() => {{ const l = document.querySelector("#fd{uid} .fd-l"); if (!l) return; const first = l.querySelector(".fd-i.weak"); for (const n of {json.dumps([str(n) for n in numbers])}) {{ const b = l.querySelector('.fd-i[data-n="' + n + '"]'); if (b && !b.classList.contains("weak")) l.insertBefore(b, first); }} }})();</script>"""
 
 
 def main(argv):
