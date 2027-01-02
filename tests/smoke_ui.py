@@ -150,6 +150,11 @@ async def main():
                     z = await pg.evaluate("(() => { const d = document.querySelector('.ey-det'), m = d.querySelector('.ey-mt'), x = m.getContext('2d').getImageData(0, 0, m.width, m.height).data, w = document.querySelector('.ws-body.img'); let n = 0; for (let i = 3; i < x.length; i += 400) n += x[i] > 0; return [d.querySelector('.ey-pos').innerText.split(/\\s+/).join(' '), n, w.scrollHeight - w.clientHeight, [...d.querySelectorAll('.ey-info section')].every(e => e.scrollWidth <= e.clientWidth + 1)]; })()")
                     check("RA" in z[0] and "Dec" in z[0] and z[1] > 50 and z[3], f"Aletheia Eye opens a find with its place, rings and light mountain ({z})")
                     check(z[2] <= 6, f"a find close up fits the window ({z[2]} px over)")
+                    await pg.locator(".ey-tog").click()
+                    await pg.wait_for_timeout(400)
+                    z = await pg.evaluate("[getComputedStyle(document.querySelector('.ey-pic svg')).opacity, localStorage.getItem('aletheia-eye-rings')]")
+                    check(z == ["0", "0"], f"Rings off shows the plain picture, and is remembered ({z})")
+                    await pg.locator(".ey-tog").click()
                     await pg.keyboard.press("Escape")
                     check(await pg.locator(".ey-gal").is_visible(), "Esc goes back to all finds")
                 except Exception as exc:
