@@ -4,7 +4,7 @@ aletheia_seen: is it really there? (Session 55)
 For every find graded A or B, the same spot is looked at in pictures taken by other telescopes. A real glow should be
 there too, if that survey is deep enough; a reflection or an editing mark of one picture is not.
 
-How one survey is judged (judge; measured on 2 Jan 2027: 11 of 11 known nebulae seen in two or more surveys, 0 of 208 cutouts of random sky "seen"):
+How one survey is judged (judge; real sky, 2 Jan 2027: 75 of 111 known nebulae 0.25 to 1.6 arcmin seen, 1 of 77 bright stars and star knots called real, 14 nebulae noted as stars):
   * sharp points of light (stars) are taken out with an opening a little wider than the survey's own star image;
   * the light inside the find's circle is compared with a ring round it, and the same is done at every other place of the
     cutout: the find has to stand out from what the survey shows by chance anywhere nearby;
@@ -204,7 +204,7 @@ def verdict(rows, diameter_arcsec=WIDE):
     if stars and line:
         return f"Glow in {line[0]['name']}, but stars sit here too in {stars[0]['name']}: look at it closely", "one"
     if stars or (got["star"] and not sure):
-        return f"Only stars here in {(stars or got['star'])[0]['name']}: your picture may have blended them into a glow", "star"
+        return f"Stars sit here in {(stars or got['star'])[0]['name']}: blended, they may be your glow. Look closely, a faint nebula can hide among them", "star"
     if sure and len(fam) >= 2:
         return f"Seen in {len(fam)} other surveys: {names}" + (" and more" if len(fam) > 2 else ""), "real"
     if sure:
